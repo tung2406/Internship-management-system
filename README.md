@@ -1,65 +1,124 @@
 # Intern Management System
 
-Khung dự án quản lý thực tập sinh — Node.js, React và MySQL.
+Khung dự án quản lý thực tập sinh dùng NestJS 11, TypeORM, MySQL, React 19 và Vite 8. Repo tổ chức backend và frontend bằng npm workspaces.
 
 ## 1. Yêu cầu môi trường
 
-| Công cụ | Phiên bản đề xuất |
+| Công cụ | Phiên bản |
 |---|---|
-| Node.js | 20.19+ (hoặc 22 LTS) |
+| Node.js | Khuyến nghị 22.18+ trong nhánh 22 hoặc 24 LTS |
 | npm | 10+ |
-| MySQL Community Server | 8.4 LTS |
+| MySQL Community Server | 8.4 LTS để chạy kiểm tra kết nối cơ sở dữ liệu |
 | Git | 2.x |
-| Backend | Express 5, mysql2 3 |
-| Frontend | React 19, Vite 6 |
 
-Tải công cụ từ https://nodejs.org/, https://dev.mysql.com/downloads/mysql/ và https://git-scm.com/.
+Tải công cụ tại [Node.js](https://nodejs.org/), [MySQL](https://dev.mysql.com/downloads/mysql/) và [Git](https://git-scm.com/).
 
 ## 2. Cài đặt
 
-Mở terminal ở thư mục gốc và chạy:
+Chạy từ thư mục gốc.
 
 ```bash
-npm install
+npm ci
 ```
 
+Sao chép `.env.example` thành `.env` ở thư mục gốc để cấu hình backend.
 
-Điền thông tin vào `.env` trên máy của bạn:
+```powershell
+Copy-Item .env.example .env
+```
 
-- PORT: 3000
-- DB_HOST: 127.0.0.1
-- DB_PORT: 3306
-- DB_NAME: intern_management
-- DB_USER: tài khoản MySQL của bạn
-- DB_PASSWORD: mật khẩu MySQL của bạn
+| Biến | Giá trị mặc định hoặc cách cấu hình |
+|---|---|
+| `PORT` | `3000` |
+| `FRONTEND_ORIGIN` | Để trống khi chạy Vite ở `http://localhost:5173` hoặc `http://127.0.0.1:5173`. Điền URL đầy đủ của frontend nếu dùng origin khác. |
+| `DB_HOST` | `127.0.0.1` |
+| `DB_PORT` | `3306` |
+| `DB_NAME` | `intern_management` |
+| `DB_USER` | Mặc định là `root`. Có thể dùng tài khoản MySQL có quyền truy cập cơ sở dữ liệu. |
+| `DB_PASSWORD` | Mật khẩu của tài khoản MySQL |
 
-Không commit file .env hoặc chia sẻ mật khẩu. Frontend không cần thông tin đăng nhập MySQL.
+Khởi động MySQL và tạo cơ sở dữ liệu trước khi chạy backend. TypeORM kết nối khi NestJS khởi động. Tạo cơ sở dữ liệu bằng tài khoản có quyền tạo database.
+
+```sql
+CREATE DATABASE IF NOT EXISTS intern_management CHARACTER SET utf8mb4;
+```
+
+Nếu thay đổi cổng hoặc địa chỉ backend, tạo `frontend/.env.local` và đặt `VITE_API_URL` thành URL API tương ứng, bao gồm tiền tố `/api`.
+
+```dotenv
+VITE_API_URL=http://localhost:3000/api
+```
+
+Giữ thông tin đăng nhập MySQL trong `.env` ở thư mục gốc và tránh đưa tệp này lên Git.
 
 ## 3. Chạy dự án
 
-Terminal 1 (thư mục gốc):
+Mở hai terminal ở thư mục gốc. Chạy backend với chế độ tự tải lại trong terminal thứ nhất.
 
 ```bash
 npm run dev:backend
 ```
 
-Terminal 2 (thư mục gốc):
+Chạy frontend trong terminal thứ hai.
 
 ```bash
 npm run dev:frontend
 ```
 
-- Frontend: http://127.0.0.1:5173
-- Backend: http://127.0.0.1:3000/api/health
-- Kiểm tra MySQL: http://127.0.0.1:3000/api/health/db
+| Địa chỉ mặc định | Kết quả |
+|---|---|
+| [Frontend](http://localhost:5173) | Giao diện React |
+| [`GET /api/health`](http://localhost:3000/api/health) | HTTP 200 nếu API đang chạy |
+| [`GET /api/health/db`](http://localhost:3000/api/health/db) | HTTP 200 nếu kết nối MySQL thành công, HTTP 503 nếu không kết nối được |
 
 ## 4. Kiểm thử và build
 
 ```bash
 npm test
 npm run build
+npm run start:backend
 ```
 
+`npm test` kiểm thử các endpoint trạng thái với dịch vụ cơ sở dữ liệu mô phỏng. `npm run build` tạo bản build của cả hai workspace. `npm run start:backend` chạy bản build NestJS và cần kết nối MySQL.
 
-## 5. Cấu trúc thư mục
+## 5. TypeORM và migration
 
+Đặt entity trong thư mục tính năng, đặt tên theo mẫu `*.entity.ts`. Đăng ký entity trong module của tính năng bằng `TypeOrmModule.forFeature([Entity])` để sử dụng repository qua `@InjectRepository(Entity)`.
+
+Schema được quản lý bằng migration với `synchronize: false`. Sau khi thêm hoặc sửa entity, tạo migration từ thư mục gốc khi MySQL đang chạy.
+
+```bash
+npm run migration:generate -w backend -- src/database/migrations/Init
+npm run migration:run -w backend
+```
+
+Lệnh tạo migration so sánh entity với schema hiện tại. Kiểm tra SQL trong tệp được tạo trước khi chạy. Để hoàn tác migration gần nhất, dùng lệnh sau.
+
+```bash
+npm run migration:revert -w backend
+```
+
+## 6. Cấu trúc thư mục
+
+```text
+backend/
+  src/
+    main.ts
+    app.module.ts
+    database/
+      database.config.ts   Cấu hình TypeORM
+      database.module.ts   Đăng ký kết nối
+      database.service.ts  Kiểm tra kết nối
+      data-source.ts       Cấu hình cho CLI migration
+      migrations/          Các migration
+    health/               Module kiểm tra trạng thái API và MySQL
+    features/            Các module nghiệp vụ khi bổ sung tính năng
+    shared/              Thành phần dùng chung khi cần
+  test/                   Kiểm thử HTTP cho backend
+frontend/
+  src/         Giao diện React và API client
+.env.example   Mẫu cấu hình backend
+package.json   Khai báo workspaces và lệnh dùng chung
+```
+
+Xem thêm hướng dẫn phát triển giao diện tại [frontend/SETUP.md](frontend/SETUP.md).

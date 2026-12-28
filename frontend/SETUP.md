@@ -8,7 +8,7 @@ Tài liệu hướng dẫn thành viên mới cài đặt môi trường và là
 
 | Công cụ | Phiên bản tối thiểu / khuyến nghị |
 |---|---|
-| **Node.js** | `>= 20.19.0` (khuyến nghị `22 LTS` hoặc `24`) |
+| **Node.js** | Khuyến nghị 22.18+ trong nhánh 22 hoặc 24 LTS |
 | **npm** | `>= 10.x` (đi kèm Node.js) |
 | **Git** | `>= 2.x` |
 
@@ -30,7 +30,7 @@ Tài liệu hướng dẫn thành viên mới cài đặt môi trường và là
    > Repo dùng npm workspaces (`"workspaces": ["backend", "frontend"]`), nên chạy `npm install` ở thư mục gốc sẽ tự cài đặt gói cho `frontend/` vào `node_modules/` gốc.
 
 3. **Biến môi trường (khi kết nối Backend):**
-   - Tạo `frontend/.env.local` (tham khảo `.env.example`), không commit file `.env*` lên Git.
+   - API client mặc định gọi NestJS tại `http://localhost:3000/api`. Nếu API chạy ở địa chỉ khác, đặt `VITE_API_URL` trong `frontend/.env.local`. Xem hướng dẫn chạy backend trong [README](../README.md).
 
 ---
 
@@ -41,7 +41,7 @@ Chạy từ **thư mục gốc**:
 | Mục đích | Lệnh |
 |---|---|
 | Chạy dev server Frontend | `npm run dev:frontend` |
-| Build production Frontend (`tsc -b && vite build`) | `npm run build` |
+| Build production Frontend (`tsc -b && vite build`) | `npm run build -w frontend` |
 
 Hoặc chạy cho riêng workspace `frontend`:
 
@@ -60,5 +60,5 @@ npm --workspace frontend run format        # Format code tự động
 3. Kiểm tra sạch lỗi trước khi commit:
    ```bash
    npm --workspace frontend run lint
-   npm run build
+   npm run build -w frontend
    ```
