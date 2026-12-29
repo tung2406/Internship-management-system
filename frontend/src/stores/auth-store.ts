@@ -15,24 +15,39 @@ interface AuthState {
     user: AuthUser | null
     setUser: (user: AuthUser | null) => void
     accessToken: string
-    setAccessToken: (accessToken: string) => void
+    setAccessToken: (accessToken: string, remember?: boolean) => void
     resetAccessToken: () => void
     reset: () => void
   }
 }
 
-export const useAuthStore = create<AuthState>()(set => {
+function getInitialToken(): string {
   const cookieState = getCookie(ACCESS_TOKEN)
-  const initToken = cookieState ? JSON.parse(cookieState) : ''
+  if (!cookieState) return ''
+  try {
+    const parsed: unknown = JSON.parse(cookieState)
+    return typeof parsed === 'string' ? parsed : ''
+  } catch {
+    removeCookie(ACCESS_TOKEN)
+    return ''
+  }
+}
+
+export const useAuthStore = create<AuthState>()(set => {
+  const initToken = getInitialToken()
   return {
     auth: {
       user: null,
       setUser: user =>
         set(state => ({ ...state, auth: { ...state.auth, user } })),
       accessToken: initToken,
-      setAccessToken: accessToken =>
+      setAccessToken: (accessToken, remember = true) =>
         set(state => {
-          setCookie(ACCESS_TOKEN, JSON.stringify(accessToken))
+          setCookie(
+            ACCESS_TOKEN,
+            JSON.stringify(accessToken),
+            remember ? undefined : null
+          )
           return { ...state, auth: { ...state.auth, accessToken } }
         }),
       resetAccessToken: () =>
