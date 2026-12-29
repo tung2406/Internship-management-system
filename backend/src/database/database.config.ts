@@ -14,6 +14,10 @@ export const databaseOptions: MysqlConnectionOptions = {
   charset: 'utf8mb4',
   entities: [resolve(__dirname, '../**/*.entity.{js,ts}')],
   migrations: [resolve(__dirname, 'migrations/*.{js,ts}')],
+  migrationsTransactionMode: 'each',
   synchronize: false,
   connectTimeout: 3000,
+  extra: {
+    allowPublicKeyRetrieval: process.env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL === 'true',
+  },
 }

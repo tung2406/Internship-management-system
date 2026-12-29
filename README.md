@@ -36,6 +36,7 @@ Copy-Item .env.example .env
 | `DB_NAME` | `intern_management` |
 | `DB_USER` | Mặc định là `root`. Có thể dùng tài khoản MySQL có quyền truy cập cơ sở dữ liệu. |
 | `DB_PASSWORD` | Mật khẩu của tài khoản MySQL |
+| `DB_ALLOW_PUBLIC_KEY_RETRIEVAL` | Mặc định `false`. Với MySQL local tại `127.0.0.1`, có thể đặt `true` khi driver báo `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`. |
 
 Khởi động MySQL và tạo cơ sở dữ liệu trước khi chạy backend. TypeORM kết nối khi NestJS khởi động. Tạo cơ sở dữ liệu bằng tài khoản có quyền tạo database.
 
@@ -83,6 +84,16 @@ npm run start:backend
 
 ## 5. TypeORM và migration
 
+Migration khởi tạo trong `backend/src/database/migrations/` tạo 27 bảng, các ràng buộc, index và 4 trigger theo schema SQL được cung cấp. Sau khi tạo database và điền `.env`, chạy lệnh sau từ thư mục gốc.
+
+```bash
+npm run migration:run -w backend
+```
+
+Lệnh này ghi nhận các migration đã chạy trong bảng `migrations`. File kiểm tra ràng buộc chứa dữ liệu thử và các câu SQL cố ý gây lỗi, được chạy riêng trong môi trường kiểm tra.
+
+Migration `RequireStudentCode` bổ sung ràng buộc mã sinh viên có ký tự ngoài khoảng trắng, theo ca `CK-27` trong file kiểm tra được cung cấp.
+
 Đặt entity trong thư mục tính năng, đặt tên theo mẫu `*.entity.ts`. Đăng ký entity trong module của tính năng bằng `TypeOrmModule.forFeature([Entity])` để sử dụng repository qua `@InjectRepository(Entity)`.
 
 Schema được quản lý bằng migration với `synchronize: false`. Sau khi thêm hoặc sửa entity, tạo migration từ thư mục gốc khi MySQL đang chạy.
@@ -92,7 +103,9 @@ npm run migration:generate -w backend -- src/database/migrations/Init
 npm run migration:run -w backend
 ```
 
-Lệnh tạo migration so sánh entity với schema hiện tại. Kiểm tra SQL trong tệp được tạo trước khi chạy. Để hoàn tác migration gần nhất, dùng lệnh sau.
+Lệnh tạo migration so sánh entity với schema hiện tại. Hiện schema được khởi tạo từ SQL, entity nghiệp vụ sẽ được bổ sung khi triển khai từng module. Cần ánh xạ đầy đủ các bảng hiện có trước khi dùng lệnh generate trên database này để tránh sinh thao tác xóa bảng ngoài ý muốn. Kiểm tra SQL trong tệp được tạo trước khi chạy.
+
+Để hoàn tác migration gần nhất, dùng lệnh sau. Hoàn tác migration khởi tạo sẽ xóa 27 bảng cùng dữ liệu bên trong. MySQL tự commit các lệnh DDL, nên nếu migration thất bại giữa chừng cần kiểm tra schema trước khi chạy lại.
 
 ```bash
 npm run migration:revert -w backend
