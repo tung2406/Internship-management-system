@@ -43,6 +43,25 @@ export async function registerApi(payload: RegisterPayload) {
   return res.data
 }
 
+export async function forgotPasswordApi(payload: { email: string }) {
+  const res = await authClient.post<{ message: string }>(
+    '/auth/forgot-password',
+    payload
+  )
+  return res.data
+}
+
+export async function resetPasswordApi(payload: {
+  token: string
+  newPassword: string
+}) {
+  const res = await authClient.post<{ message: string }>(
+    '/auth/reset-password',
+    payload
+  )
+  return res.data
+}
+
 export interface LoginPayload {
   email: string
   password: string

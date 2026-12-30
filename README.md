@@ -31,6 +31,10 @@ Copy-Item .env.example .env
 |---|---|
 | `PORT` | `3000` |
 | `FRONTEND_ORIGIN` | Để trống khi chạy Vite ở `http://localhost:5173` hoặc `http://127.0.0.1:5173`. Điền URL đầy đủ của frontend nếu dùng origin khác. |
+| `SMTP_HOST` | Máy chủ gửi email đặt lại mật khẩu. |
+| `SMTP_PORT` | Mặc định `587` (STARTTLS). Cổng `465` dùng TLS ngay khi kết nối. |
+| `SMTP_USER`, `SMTP_PASSWORD` | Tài khoản và mật khẩu SMTP. Để trống cả hai khi dùng máy chủ thử nghiệm local không yêu cầu đăng nhập. |
+| `SMTP_FROM` | Địa chỉ người gửi đã được máy chủ SMTP cho phép. |
 | `DB_HOST` | `127.0.0.1` |
 | `DB_PORT` | `3306` |
 | `DB_NAME` | `intern_management` |
@@ -88,6 +92,8 @@ npm run dev:frontend
 |---|---|
 | [Frontend](http://localhost:5173) | Giao diện React |
 | `POST /api/auth/register` | Đăng ký tài khoản thực tập sinh. |
+| `POST /api/auth/forgot-password` | Yêu cầu gửi liên kết đặt lại mật khẩu qua email. |
+| `POST /api/auth/reset-password` | Đổi mật khẩu bằng token trong email và thu hồi các phiên cũ. |
 | `POST /api/auth/login` | Đăng nhập bằng `email`, `password` và tùy chọn `rememberMe`. |
 | `POST /api/auth/refresh-token` | Cấp Access Token mới, trả về tài khoản hiện tại và thay cookie Refresh Token. |
 | `POST /api/auth/logout` | Thu hồi phiên hiện tại và xóa cookie Refresh Token. |
@@ -119,6 +125,23 @@ Email và mật khẩu dùng cùng quy tắc với đăng nhập. Họ tên ph�
 | 503 | Thiếu vai trò `THUC_TAP_SINH` trong bảng `vai_tro`. Kiểm tra migration `SeedDefaultRoles`. |
 
 Backend tự gán vai trò `THUC_TAP_SINH` và chỉ ghi vào `tai_khoan`. Bảng `thuc_tap_sinh` cần mã sinh viên, trường và ngành nên chưa tạo bản ghi ở bước đăng ký.
+
+### Khôi phục mật khẩu
+
+Điền các biến `SMTP_*` trong `.env` ở thư mục gốc và khởi động lại backend. Liên kết trong thư dùng `FRONTEND_ORIGIN`, mặc định là `http://localhost:5173`. Khi triển khai, đặt biến này thành địa chỉ HTTPS của frontend.
+
+1. Trang [Quên mật khẩu](http://localhost:5173/forgot-password) gửi `{"email":"intern@example.test"}` đến `POST /api/auth/forgot-password`. Với email đúng định dạng, API trả cùng thông báo HTTP 200 cho tài khoản đang hoạt động, bị khóa hoặc không tồn tại. Backend xử lý gửi thư sau khi tiếp nhận yêu cầu.
+2. Mở liên kết `/reset-password#token=...` trong email mới nhất. Liên kết có hiệu lực 15 phút và chỉ dùng được một lần. Yêu cầu mới thay thế liên kết chưa dùng trước đó.
+3. Nhập và xác nhận mật khẩu mới. Frontend gửi `{"token":"<token trong email>","newPassword":"mat-khau-moi"}` đến `POST /api/auth/reset-password`. Mật khẩu phải khác mật khẩu hiện tại, dài ít nhất 6 ký tự và tối đa 72 byte UTF-8.
+4. Khi thành công, API trả HTTP 200. Backend cập nhật mật khẩu, đánh dấu token đã dùng và thu hồi mọi phiên của tài khoản trong cùng transaction. Người dùng đăng nhập lại bằng mật khẩu mới.
+
+| HTTP | Trường hợp |
+|---|---|
+| 400 | Dữ liệu sai, mật khẩu trùng mật khẩu hiện tại hoặc liên kết không còn hiệu lực. |
+| 429 | Tối đa 3 yêu cầu gửi thư cho mỗi email trong 15 phút. Mỗi API giới hạn riêng 30 yêu cầu mỗi IP trong 60 giây. Bộ đếm nằm trong từng tiến trình như đăng nhập. Header `Retry-After` cho biết số giây cần chờ. |
+| 503 | Cấu hình SMTP hoặc `FRONTEND_ORIGIN` chưa hợp lệ. Khi `NODE_ENV=production`, frontend phải dùng HTTPS. |
+
+Nếu máy chủ SMTP từ chối gửi sau khi API đã phản hồi, backend xóa token tương ứng và ghi lỗi chung vào log.
 
 ### Đăng nhập
 
@@ -256,6 +279,8 @@ Nếu đã nhập schema bằng SQL và chưa có bảng `migrations`, migration
 ```sql
 ALTER TABLE phien_dang_nhap ADD ma_refresh_token CHAR(36) NULL;
 ```
+
+Migration [CreatePasswordResets](backend/src/database/migrations/1798618000000-CreatePasswordResets.ts) tạo bảng `dat_lai_mat_khau` để lưu ID tài khoản, hash SHA-256 của token, thời điểm tạo, hết hạn và sử dụng. Với schema nhập bằng SQL, chỉ chạy câu `CREATE TABLE` trong hàm `up` nếu chưa có bảng này. Khi đây là migration mới nhất, `npm run migration:revert -w backend` xóa bảng và làm mất hiệu lực các liên kết đang chờ.
 
 Đặt entity trong thư mục tính năng, đặt tên theo mẫu `*.entity.ts`. Đăng ký entity trong module của tính năng bằng `TypeOrmModule.forFeature([Entity])` để sử dụng repository qua `@InjectRepository(Entity)`.
 

@@ -65,6 +65,25 @@ test('Registration posts to the public endpoint without changing the session', a
   assert.equal(auth().accessToken, expired)
 })
 
+test('Password recovery posts only the expected fields without a Bearer token', async () => {
+  const requests = []
+  respond = async config => {
+    assert.equal(config.method, 'post')
+    assert.equal(config.headers.Authorization, undefined)
+    requests.push([config.url, JSON.parse(config.data)])
+    return { data: { message: 'OK' } }
+  }
+  const email = 'intern@example.test'
+  const token = 'a'.repeat(64)
+  const newPassword = 'new-password'
+  await api.forgotPasswordApi({ email })
+  await api.resetPasswordApi({ token, newPassword })
+  assert.deepEqual(requests, [
+    ['/auth/forgot-password', { email }],
+    ['/auth/reset-password', { token, newPassword }],
+  ])
+})
+
 test('Concurrent 410 responses share one refresh and retry with the new token', async () => {
   let refreshes = 0
   respond = async config => {

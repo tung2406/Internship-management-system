@@ -1,11 +1,6 @@
 import { z } from 'zod'
+import { signInSchema } from '../../sign-in/data/schema'
 
-export const forgotPasswordSchema = z.object({
-  email: z
-    .string()
-    .trim()
-    .min(1, 'Vui lòng nhập email.')
-    .pipe(z.email('Email không đúng định dạng.')),
-})
+export const forgotPasswordSchema = signInSchema.pick({ email: true })
 
 export type ForgotPasswordFormValues = z.infer<typeof forgotPasswordSchema>
