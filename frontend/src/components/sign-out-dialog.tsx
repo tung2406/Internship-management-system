@@ -14,6 +14,7 @@ export function SignOutDialog({ open, onOpenChange }: SignOutDialogProps) {
   const queryClient = useQueryClient()
   const { mutate, isPending } = useMutation({
     mutationFn: logoutApi,
+    networkMode: 'always',
     onError: () =>
       toast.error(
         'Đã đăng xuất trên thiết bị này nhưng chưa xác nhận được với máy chủ.'

@@ -135,9 +135,11 @@ Bộ đếm nằm trong bộ nhớ từng tiến trình backend và được xó
 Web gọi cả hai API với `withCredentials: true` để trình duyệt gửi cookie. Nếu dùng JSON, gửi body `{"refreshToken":"<refreshToken>"}` cho cả hai API. Backend ưu tiên token trong body khi có cả hai.
 
 - `PUT /api/auth/refresh_token` kiểm tra chữ ký bằng khóa refresh, loại token, hạn dùng, phiên và trạng thái tài khoản. Phản hồi HTTP 200 gồm `accessToken` mới và `user` với vai trò hiện tại. Refresh Token và hạn phiên giữ nguyên. Refresh Token sai hoặc hết hạn trả về HTTP 401.
-- `DELETE /api/auth/logout` đánh dấu `thu_hoi_luc` của đúng phiên và xóa cookie. Có thể đăng xuất bằng Refresh Token ngay cả khi Access Token đã hết hạn. Nếu thiếu Refresh Token, API chấp nhận Access Token còn hiệu lực trong header Bearer. Các phiên khác của cùng tài khoản vẫn hoạt động.
+- `DELETE /api/auth/logout` đánh dấu `thu_hoi_luc` của đúng phiên. Nếu không gửi token trong body, API dùng Bearer của tab hiện tại, hoặc dùng cookie khi thiếu Bearer. Khi Access Token đã hết hạn, cookie Refresh Token phải thuộc cùng phiên để đăng xuất. API chỉ xóa cookie của phiên vừa đăng xuất.
 
-Các module frontend gọi API được bảo vệ qua [apiClient](frontend/src/lib/api-client.ts). Khi nhiều yêu cầu cùng nhận lỗi hết hạn, Axios dùng chung một lần refresh rồi gửi lại từng yêu cầu tối đa một lần. Nếu tải lại trang khi Access Token hết hạn, frontend thử refresh trước khi khởi tạo router. Khi refresh bị từ chối, người dùng cần đăng nhập lại.
+Các module frontend gọi API được bảo vệ qua [apiClient](frontend/src/lib/api-client.ts). Khi nhiều yêu cầu cùng nhận lỗi hết hạn, Axios dùng chung một lần refresh rồi gửi lại từng yêu cầu tối đa một lần. Nếu tải lại trang khi Access Token hết hạn, frontend thử refresh trước khi hiển thị trang. Khi gặp lỗi mạng hoặc máy chủ, chọn **Thử lại** để khôi phục phiên. Khi refresh bị từ chối với mã 401 hoặc 403, người dùng cần đăng nhập lại.
+
+Khi đăng xuất lúc mất mạng, ứng dụng xóa thông tin đăng nhập trên thiết bị và thông báo nếu chưa thể xác nhận việc thu hồi phiên trên máy chủ. Lỗi 401 ở tab cũ không tự gọi API đăng xuất của phiên mới.
 
 ### Xác thực và phân quyền API
 

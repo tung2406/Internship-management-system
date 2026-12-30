@@ -30,8 +30,8 @@ function refreshCookie(token: string, maxAge?: number) {
   return `refreshToken=${token}; Path=/api/auth; HttpOnly; SameSite=Lax${secure}${lifetime}`
 }
 
-function readRefreshToken(input: RefreshTokenDto, cookie?: string) {
-  return input.refreshToken ?? /(?:^|;\s*)refreshToken=([^;]+)/.exec(cookie ?? '')?.[1]
+function readRefreshCookie(cookie?: string) {
+  return /(?:^|;\s*)refreshToken=([^;]+)/.exec(cookie ?? '')?.[1]
 }
 
 @Controller('auth')
@@ -71,23 +71,27 @@ export class AuthController {
   @Put('refresh_token')
   @Header('Cache-Control', 'no-store')
   refreshToken(@Body() input: RefreshTokenDto, @Headers('cookie') cookie?: string) {
-    const token = readRefreshToken(input, cookie)
+    const token = input.refreshToken ?? readRefreshCookie(cookie)
     if (!token) throw new UnauthorizedException('Thiếu Refresh Token.')
     return this.auth.refreshToken(token)
   }
 
   @Delete('logout')
   @Header('Cache-Control', 'no-store')
-  logout(
+  async logout(
     @Body() input: RefreshTokenDto,
     @Res({ passthrough: true }) response: ServerResponse,
     @Headers('cookie') cookie?: string,
     @Headers('authorization') authorization?: string,
   ) {
-    response.setHeader('Set-Cookie', refreshCookie('', 0))
-    const token = readRefreshToken(input, cookie)
-    if (token !== undefined) return this.auth.logout(token, 'refresh')
-    return this.auth.logout(readBearerToken(authorization), 'access')
+    const cookieToken = readRefreshCookie(cookie)
+    // A tab's Bearer token identifies its session even if another tab has signed in.
+    const refreshToken = input.refreshToken ?? (authorization ? undefined : cookieToken)
+    const clearCookie = refreshToken !== undefined
+      ? await this.auth.logout(refreshToken, 'refresh', cookieToken)
+      : await this.auth.logout(readBearerToken(authorization), 'access', cookieToken)
+    if (clearCookie) response.setHeader('Set-Cookie', refreshCookie('', 0))
+    return { message: 'Đăng xuất thành công.' }
   }
 
   @Get('me')
