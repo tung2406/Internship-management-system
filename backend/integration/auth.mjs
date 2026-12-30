@@ -166,6 +166,37 @@ test('Validation, duplicate registration, wrong credentials and throttling never
   assert.ok(!calls.includes('/auth/refresh-token'))
 })
 
+test('The form and API agree on registration errors in Vietnamese', async () => {
+  const { signUpSchema } = await vite.ssrLoadModule('/src/features/auth/sign-up/data/schema.ts')
+  for (const [field, value, formField] of [
+    ['email', 'a'.repeat(65) + '@example.test', 'email'],
+    ['password', ' '.repeat(15), 'password'],
+    ['password', 'a'.repeat(14), 'password'],
+    ['password', 'á'.repeat(37), 'password'],
+    ['fullName', '   ', 'hoTen'],
+    ['dateOfBirth', '2099-01-01', 'ngaySinh'],
+    ['dateOfBirth', '2003-02-29', 'ngaySinh'],
+    ['phoneNumber', '123', 'soDienThoai'],
+    ['identityNumber', '', 'soCanCuoc'],
+    ['gender', undefined, 'gioiTinh'],
+  ]) {
+    const input = { ...registration, [field]: value }
+    const parsed = signUpSchema.safeParse({
+      email: input.email, password: input.password, confirmPassword: input.password,
+      hoTen: input.fullName, ngaySinh: input.dateOfBirth, soDienThoai: input.phoneNumber,
+      soCanCuoc: input.identityNumber, gioiTinh: input.gender,
+    })
+    assert.equal(parsed.success, false, field)
+    const issue = parsed.error.issues.find(issue => issue.path[0] === formField)
+    assert.ok(issue, field)
+    await assert.rejects(api.registerApi(input), error => {
+      assert.equal(error.status, 400)
+      assert.deepEqual(error.response.data.message, [issue.message])
+      return true
+    })
+  }
+})
+
 test('Concurrent expired requests share one refresh, rotate the cookie and retry once', async t => {
   const { accessToken, user } = await login(false)
   const previousCookie = refreshCookie

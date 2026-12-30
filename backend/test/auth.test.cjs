@@ -587,11 +587,17 @@ test('POST /api/auth/register creates an intern who can sign in without exposing
 
 test('POST /api/auth/register rejects missing or invalid fields before creating an account', async context => {
   const create = context.mock.method(accounts, 'create')
+  for (const field of Object.keys(registration)) {
+    for (const value of [undefined, null, '', '      ']) {
+      const response = await register({ ...registration, [field]: value })
+      assert.equal(response.status, 400, `${field} = ${JSON.stringify(value)}`)
+    }
+  }
   for (const changes of [
-    { email: undefined }, { password: undefined }, { password: 123456 },
+    { password: ' \t\n\u00a0  ' }, { password: 123456 },
     { email: 'invalid' }, { password: 'short' }, { password: 'á'.repeat(37) },
     { email: `${'a\uFE0F'.repeat(15)}@${'a'.repeat(55)}.${'b'.repeat(55)}.example.test` },
-    { fullName: undefined }, { fullName: '   ' }, { fullName: 'a'.repeat(151) },
+    { fullName: 'a'.repeat(151) },
     { fullName: 'a\uFE0F'.repeat(76) },
     { phoneNumber: '090A234567' }, { gender: 'INVALID' }, { identityNumber: '123' },
     { dateOfBirth: '2003-02-29' }, { dateOfBirth: '9999-01-01' },
@@ -761,6 +767,7 @@ test('Reset requires the latest link, an active account and a different password
   const [first, last] = emails
   assert.notEqual(first.token, last.token)
   assert.equal((await resetPassword(first.token, 'new-password-example')).status, 400)
+  assert.equal((await resetPassword(last.token, '      ')).status, 400)
   assert.equal((await resetPassword(last.token, password)).status, 400)
   currentAccount.status = 'KHOA'
   assert.equal((await resetPassword(last.token, 'new-password-example')).status, 400)

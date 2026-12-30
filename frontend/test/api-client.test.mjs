@@ -74,6 +74,78 @@ function reject(config, status) {
   })
 }
 
+test('Registration requires every field and checks confirmation before step two', async () => {
+  const { signUpSchema } = await vite.ssrLoadModule(
+    '/src/features/auth/sign-up/data/schema.ts'
+  )
+  const form = {
+    email: 'intern@example.test',
+    password: '  test password  ',
+    confirmPassword: '  test password  ',
+    hoTen: 'Nguyễn Văn An',
+    soDienThoai: '0901234567',
+    ngaySinh: '2004-02-29',
+    gioiTinh: 'NU',
+    soCanCuoc: '012345678901',
+  }
+  assert.deepEqual(signUpSchema.parse(form), form)
+  for (const field of Object.keys(form)) {
+    for (const value of [undefined, '']) {
+      const result = signUpSchema.safeParse({ ...form, [field]: value })
+      assert.ok(
+        result.error?.issues.some(i => i.path[0] === field),
+        field
+      )
+    }
+  }
+  const mismatch = signUpSchema.safeParse({
+    email: form.email,
+    password: form.password,
+    confirmPassword: 'different',
+  })
+  assert.ok(mismatch.error?.issues.some(i => i.path[0] === 'confirmPassword'))
+})
+
+test('Registration and password reset reject whitespace-only passwords', async () => {
+  const { signUpSchema } = await vite.ssrLoadModule(
+    '/src/features/auth/sign-up/data/schema.ts'
+  )
+  const { resetPasswordSchema } = await vite.ssrLoadModule(
+    '/src/features/auth/reset-password/data/schema.ts'
+  )
+  for (const password of [' '.repeat(15), ' \t\n\u00a0  '.repeat(3)]) {
+    const result = signUpSchema.safeParse({
+      email: 'intern@example.test',
+      password,
+      confirmPassword: password,
+    })
+    assert.ok(result.error?.issues.some(i => i.path[0] === 'password'))
+    const reset = resetPasswordSchema.safeParse({
+      newPassword: password,
+      confirmPassword: password,
+    })
+    assert.ok(reset.error?.issues.some(i => i.path[0] === 'newPassword'))
+  }
+})
+
+test('New passwords use the same character and byte limits, including Unicode', async () => {
+  const { authFields, todayInVietnam } = await vite.ssrLoadModule(
+    '/src/features/auth/validation.ts'
+  )
+  assert.equal(authFields.loginPassword.safeParse('old123').success, true)
+  assert.equal(authFields.newPassword.safeParse('a'.repeat(14)).success, false)
+  assert.equal(authFields.newPassword.safeParse('a'.repeat(15)).success, true)
+  assert.equal(authFields.newPassword.safeParse('á'.repeat(36)).success, true)
+  assert.equal(authFields.newPassword.safeParse('á'.repeat(37)).success, false)
+  assert.equal(authFields.dateOfBirth.safeParse(todayInVietnam()).success, true)
+  assert.equal(authFields.dateOfBirth.safeParse('2099-12-31').success, false)
+  assert.equal(authFields.email.parse(' tên@example.test '), 'tên@example.test')
+  assert.equal(
+    authFields.email.safeParse('a'.repeat(65) + '@example.test').success,
+    false
+  )
+})
+
 test('Registration posts to the public endpoint without changing the session', async () => {
   const payload = {
     email: 'intern@example.test',
