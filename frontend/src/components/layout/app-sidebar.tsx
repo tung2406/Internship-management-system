@@ -26,7 +26,6 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { SignOutDialog } from '@/components/sign-out-dialog'
-import { toggleThemeWithRipple } from '@/components/theme-switch'
 import { Label } from '@/components/ui/label'
 import {
   Popover,
@@ -57,6 +56,7 @@ import { useLayout } from '@/context/layout-provider'
 import { useTheme } from '@/context/theme-provider'
 import useDialogState from '@/hooks/use-dialog-state'
 import type { DashboardRole } from '@/lib/auth-session'
+import { toggleThemeWithRipple } from '@/lib/theme-transition'
 import {
   getUiEffectsPrefs,
   setUiEffectsPrefs,
