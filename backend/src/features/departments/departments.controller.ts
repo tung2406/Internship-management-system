@@ -1,7 +1,8 @@
-import { Body, Controller, Get, Post, Query } from '@nestjs/common'
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common'
 import { DepartmentsService } from './departments.service'
 import { CreateDepartmentDto } from './dto/create-department.dto'
 import { ListDepartmentsDto } from './dto/list-departments.dto'
+import { DepartmentIdDto } from './dto/department-id.dto'
 
 @Controller('departments')
 export class DepartmentsController {
@@ -15,5 +16,11 @@ export class DepartmentsController {
   @Post()
   create(@Body() input: CreateDepartmentDto) {
     return this.departments.create(input)
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async remove(@Param() { id }: DepartmentIdDto) {
+    await this.departments.remove(id)
   }
 }

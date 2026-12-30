@@ -6,6 +6,7 @@ const { QueryFailedError } = require('typeorm')
 const { DepartmentsService } = require('../dist/features/departments/departments.service.js')
 const { CreateDepartmentDto } = require('../dist/features/departments/dto/create-department.dto.js')
 const { ListDepartmentsDto } = require('../dist/features/departments/dto/list-departments.dto.js')
+const { DepartmentIdDto } = require('../dist/features/departments/dto/department-id.dto.js')
 
 const department = { id: 1, code: 'IT', name: 'Công nghệ thông tin', description: null }
 
@@ -20,6 +21,7 @@ function setup(context) {
     existsBy: context.mock.fn(async () => false),
     create: context.mock.fn(input => input),
     save: context.mock.fn(async input => ({ id: 1, ...input })),
+    delete: context.mock.fn(async () => ({ affected: 1 })),
   }
   return { service: new DepartmentsService(repository), repository, query }
 }
@@ -97,6 +99,50 @@ test('create preserves database failures unrelated to duplicate keys', async con
 })
 
 const validationOptions = { whitelist: true, forbidNonWhitelisted: true }
+
+test('remove deletes the requested department', async context => {
+  const { service, repository } = setup(context)
+  assert.equal(await service.remove(7), undefined)
+  assert.deepEqual(repository.delete.mock.calls[0].arguments, [7])
+})
+
+test('remove returns not found when no department was deleted', async context => {
+  const { service, repository } = setup(context)
+  repository.delete.mock.mockImplementation(async () => ({ affected: 0 }))
+  await assert.rejects(service.remove(7), error => error.getStatus() === 404)
+})
+
+test('remove returns a conflict when a mentor or program references the department', async context => {
+  const { service, repository } = setup(context)
+  repository.delete.mock.mockImplementation(async () => {
+    throw new QueryFailedError('DELETE', [], Object.assign(new Error('foreign key'), {
+      code: 'ER_ROW_IS_REFERENCED_2',
+    }))
+  })
+  await assert.rejects(service.remove(7), error => {
+    assert.equal(error.getStatus(), 409)
+    assert.match(error.getResponse().message, /mentor hoặc chương trình/)
+    assert.doesNotMatch(JSON.stringify(error.getResponse()), /DELETE|ER_ROW_IS_REFERENCED_2/)
+    return true
+  })
+})
+
+test('remove preserves unrelated database failures', async context => {
+  const { service, repository } = setup(context)
+  const failure = new Error('Connection lost')
+  repository.delete.mock.mockImplementation(async () => { throw failure })
+  await assert.rejects(service.remove(7), error => error === failure)
+})
+
+test('DepartmentIdDto accepts a positive MySQL INT and rejects invalid IDs', async () => {
+  const valid = plainToInstance(DepartmentIdDto, { id: '7' })
+  assert.deepEqual(await validate(valid, validationOptions), [])
+  assert.equal(valid.id, 7)
+  for (const id of [undefined, '', '0', '-1', '1.5', 'abc', '2147483648', ['1', '2']]) {
+    const errors = await validate(plainToInstance(DepartmentIdDto, { id }), validationOptions)
+    assert.ok(errors.length > 0, String(id))
+  }
+})
 
 test('CreateDepartmentDto trims text and validates required fields, types and lengths', async () => {
   const valid = plainToInstance(CreateDepartmentDto, {

@@ -70,38 +70,40 @@ type SidebarNavItem = {
   id: string
   title: string
   icon: LucideIcon
-  to?: '/admin/accounts'
+  to: string
   badge?: number
   group?: string
 }
 
 const ROLE_NAV_ITEMS: Record<DashboardRole, SidebarNavItem[]> = {
   intern: [
-    { id: 'dashboard', title: 'Dashboard', icon: LayoutDashboard },
-    { id: 'schedule', title: 'Lịch thực tập', icon: CalendarDays },
-    { id: 'tasks', title: 'Nhiệm vụ', icon: CheckSquare },
-    { id: 'reports', title: 'Báo cáo tuần', icon: FileText },
-    { id: 'attendance', title: 'Chấm công & Nghỉ phép', icon: Clock },
-    { id: 'benefits', title: 'Quyền lợi & Hỗ trợ', icon: Wallet },
-    { id: 'contracts', title: 'Hồ sơ & Hợp đồng', icon: FileSignature },
+    { id: 'dashboard', title: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
+    { id: 'schedule', title: 'Lịch thực tập', to: '/intern/schedule', icon: CalendarDays },
+    { id: 'tasks', title: 'Nhiệm vụ', to: '/intern/tasks', icon: CheckSquare },
+    { id: 'reports', title: 'Báo cáo tuần', to: '/intern/reports', icon: FileText },
+    { id: 'attendance', title: 'Chấm công & Nghỉ phép', to: '/intern/attendance', icon: Clock },
+    { id: 'benefits', title: 'Quyền lợi & Hỗ trợ', to: '/intern/benefits', icon: Wallet },
+    { id: 'contracts', title: 'Hồ sơ & Hợp đồng', to: '/intern/contracts', icon: FileSignature },
   ],
   mentor: [
-    { id: 'dashboard', title: 'Dashboard', icon: LayoutDashboard },
-    { id: 'interns', title: 'Thực tập sinh', icon: Users },
-    { id: 'tasks', title: 'Nhiệm vụ', icon: CheckSquare },
-    { id: 'reports', title: 'Báo cáo tuần', icon: FileText, badge: 5 },
-    { id: 'evaluations', title: 'Đánh giá', icon: Award },
+    { id: 'dashboard', title: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
+    { id: 'interns', title: 'Thực tập sinh', to: '/mentor/interns', icon: Users },
+    { id: 'tasks', title: 'Nhiệm vụ', to: '/mentor/tasks', icon: CheckSquare },
+    { id: 'reports', title: 'Báo cáo tuần', to: '/mentor/reports', icon: FileText, badge: 5 },
+    { id: 'evaluations', title: 'Đánh giá', to: '/mentor/evaluations', icon: Award },
   ],
   hr: [
     {
       id: 'dashboard',
       title: 'Dashboard',
+      to: '/dashboard',
       icon: LayoutDashboard,
       group: 'Tổng quan',
     },
     {
       id: 'review-profiles',
       title: 'Xét duyệt hồ sơ',
+      to: '/hr/review-profiles',
       icon: FileCheck2,
       badge: 4,
       group: 'Tuyển dụng & Hồ sơ',
@@ -109,42 +111,49 @@ const ROLE_NAV_ITEMS: Record<DashboardRole, SidebarNavItem[]> = {
     {
       id: 'intern-profiles',
       title: 'Hồ sơ thực tập sinh',
+      to: '/hr/intern-profiles',
       icon: Users,
       group: 'Tuyển dụng & Hồ sơ',
     },
     {
       id: 'contracts',
       title: 'Hợp đồng',
+      to: '/hr/contracts',
       icon: FileSignature,
       group: 'Tuyển dụng & Hồ sơ',
     },
     {
       id: 'programs',
       title: 'Chương trình & Lịch',
+      to: '/hr/programs',
       icon: CalendarRange,
       group: 'Tổ chức thực tập',
     },
     {
       id: 'mentors',
       title: 'Mentor & Phân công',
+      to: '/hr/mentors',
       icon: UserCheck,
       group: 'Tổ chức thực tập',
     },
     {
       id: 'attendance',
       title: 'Chấm công & Nghỉ phép',
+      to: '/hr/attendance',
       icon: Clock,
       group: 'Vận hành & Báo cáo',
     },
     {
       id: 'allowances',
       title: 'Phụ cấp & Hỗ trợ',
+      to: '/hr/allowances',
       icon: Wallet,
       group: 'Vận hành & Báo cáo',
     },
     {
       id: 'analytics',
       title: 'Đánh giá & Thống kê',
+      to: '/hr/analytics',
       icon: BarChart3,
       group: 'Vận hành & Báo cáo',
     },
@@ -153,6 +162,7 @@ const ROLE_NAV_ITEMS: Record<DashboardRole, SidebarNavItem[]> = {
     {
       id: 'dashboard',
       title: 'Dashboard',
+      to: '/dashboard',
       icon: LayoutDashboard,
       group: 'Tổng quan',
     },
@@ -166,24 +176,28 @@ const ROLE_NAV_ITEMS: Record<DashboardRole, SidebarNavItem[]> = {
     {
       id: 'roles',
       title: 'Phân quyền',
+      to: '/admin/roles',
       icon: ShieldCheck,
       group: 'Quản trị hệ thống',
     },
     {
       id: 'integrations',
       title: 'Tích hợp hệ thống',
+      to: '/admin/integrations',
       icon: PlugZap,
       group: 'Tích hợp & Bảo mật',
     },
     {
       id: 'backup',
       title: 'Sao lưu dữ liệu',
+      to: '/admin/backup',
       icon: DatabaseBackup,
       group: 'Tích hợp & Bảo mật',
     },
     {
       id: 'audit-logs',
       title: 'Nhật ký hoạt động',
+      to: '/admin/audit-logs',
       icon: Activity,
       group: 'Tích hợp & Bảo mật',
     },
@@ -214,16 +228,23 @@ export function AppSidebar() {
     setEffectsPrefs(setUiEffectsPrefs(patch))
   }
 
-  const [activeState, setActiveState] = useState<{
+  const matchedIndex = ROLE_NAV_ITEMS[role].findIndex(
+    item => item.to === pathname
+  )
+  const [manualActive, setManualActive] = useState<{
+    pathname: string
     role: DashboardRole
     index: number
-  }>(() => {
-    const idx = ROLE_NAV_ITEMS[role].findIndex(item => item.to === pathname)
-    return { role, index: idx >= 0 ? idx : 0 }
-  })
+  } | null>(null)
 
-  const activeIndex = activeState.role === role ? activeState.index : 0
-  const setActiveIndex = (index: number) => setActiveState({ role, index })
+  const activeIndex =
+    manualActive &&
+    manualActive.pathname === pathname &&
+    manualActive.role === role
+      ? manualActive.index
+      : matchedIndex
+  const setActiveIndex = (index: number) =>
+    setManualActive({ pathname, role, index })
 
   const menuRef = useRef<HTMLUListElement | null>(null)
   const itemRefs = useRef<(HTMLLIElement | null)[]>([])
@@ -241,9 +262,16 @@ export function AppSidebar() {
       prevIndexRef.current = null
     }
 
+    if (activeIndex < 0) {
+      prevIndexRef.current = null
+      pill.style.opacity = '0'
+      return
+    }
+
     const toEl = itemRefs.current[activeIndex]
     if (!toEl) return
 
+    pill.style.opacity = '1'
     const toTop = toEl.offsetTop
     const itemH = toEl.offsetHeight
     const prevIndex = prevIndexRef.current
@@ -256,6 +284,7 @@ export function AppSidebar() {
     // First render or reduced motion: snap directly without animating
     if (
       prevIndex === null ||
+      prevIndex < 0 ||
       prevIndex === activeIndex ||
       prefersReducedMotion ||
       !itemRefs.current[prevIndex]
@@ -336,8 +365,13 @@ export function AppSidebar() {
     if (!pill || !menu) return
 
     const syncPill = () => {
+      if (activeIndex < 0) {
+        pill.style.opacity = '0'
+        return
+      }
       const toEl = itemRefs.current[activeIndex]
       if (!toEl) return
+      pill.style.opacity = '1'
       pill.style.top = `${toEl.offsetTop}px`
       pill.style.height = `${toEl.offsetHeight}px`
     }
@@ -458,10 +492,9 @@ export function AppSidebar() {
                     style={{ '--stagger': idx + 1 } as React.CSSProperties}
                   >
                     <SidebarMenuButton
-                      asChild={Boolean(item.to)}
+                      asChild
                       isActive={isActive}
                       tooltip={item.title}
-                      onClick={!item.to ? () => setActiveIndex(idx) : undefined}
                       className={cn(
                         MENU_BUTTON_HEIGHT_CLASS,
                         'transition-colors data-[active=true]:bg-transparent data-[active=true]:hover:bg-transparent',
@@ -469,13 +502,12 @@ export function AppSidebar() {
                           'font-medium text-brand-strong data-[active=true]:text-brand-strong'
                       )}
                     >
-                      {item.to ? (
-                        <Link to={item.to} onClick={() => setActiveIndex(idx)}>
-                          {content}
-                        </Link>
-                      ) : (
-                        content
-                      )}
+                      <Link
+                        to={item.to as '/dashboard'}
+                        onClick={() => setActiveIndex(idx)}
+                      >
+                        {content}
+                      </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 </Fragment>
