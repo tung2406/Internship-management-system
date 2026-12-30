@@ -88,8 +88,8 @@ npm run dev:frontend
 |---|---|
 | [Frontend](http://localhost:5173) | Giao diện React |
 | `POST /api/auth/login` | Đăng nhập bằng `email`, `password` và tùy chọn `rememberMe`. |
-| `PUT /api/auth/refresh_token` | Cấp Access Token mới và trả về thông tin tài khoản hiện tại. |
-| `DELETE /api/auth/logout` | Thu hồi phiên hiện tại và xóa cookie Refresh Token. |
+| `POST /api/auth/refresh-token` | Cấp Access Token mới, trả về tài khoản hiện tại và thay cookie Refresh Token. |
+| `POST /api/auth/logout` | Thu hồi phiên hiện tại và xóa cookie Refresh Token. |
 | `GET /api/auth/me` | Trả về thông tin `user` hiện tại của tài khoản đã đăng nhập. |
 | `GET /api/departments` | Cả bốn vai trò đã đăng nhập được xem danh sách phòng ban. |
 | `POST /api/departments`, `PATCH /api/departments/:id`, `DELETE /api/departments/:id` | Chỉ `QUAN_TRI` được thêm, sửa, xóa phòng ban. |
@@ -100,8 +100,8 @@ npm run dev:frontend
 
 `POST /api/auth/login` nhận JSON gồm `email` (tối đa 150 ký tự sau khi bỏ khoảng trắng ở hai đầu) và `password` (ít nhất 6 ký tự, tối đa 72 byte UTF-8). API phân biệt dấu trong email và bỏ qua khác biệt chữ hoa, chữ thường.
 
-- Web gửi thêm `rememberMe` dạng boolean. Backend đặt Refresh Token trong cookie `HttpOnly` với `Path=/api/auth`. Khi chọn ghi nhớ, cookie có hạn 7 ngày. Khi bỏ chọn, cookie chỉ dùng cho phiên trình duyệt.
-- Khi thử API bằng Postman, bỏ trường `rememberMe` để nhận thêm `refreshToken` trong JSON và dùng token này trong body khi refresh hoặc đăng xuất.
+- Backend chỉ gửi Refresh Token qua cookie `refreshToken` với `HttpOnly`, `SameSite=Lax`, `Path=/api/auth` và `Secure` khi chạy production. Với `rememberMe: true`, mỗi lần đặt cookie có hạn tối đa 7 ngày và không vượt quá hạn phiên. Nếu bỏ qua hoặc gửi `false`, cookie chỉ dùng cho phiên trình duyệt.
+- Cả ba API đăng nhập, refresh và đăng xuất yêu cầu header `Origin` khớp với `FRONTEND_ORIGIN` hoặc một trong hai origin mặc định khi để trống cấu hình. Trình duyệt tự gửi header này. Khi thử bằng Postman, đặt `Origin: http://localhost:5173` nếu dùng cấu hình mặc định và bật lưu cookie để nhận token mới sau mỗi lần refresh.
 
 Ví dụ dưới đây là phản hồi HTTP 200 khi đăng nhập từ web bằng tài khoản người hướng dẫn.
 
@@ -117,13 +117,13 @@ Ví dụ dưới đây là phản hồi HTTP 200 khi đăng nhập từ web bằ
 }
 ```
 
-`user.accountNo` là ID tài khoản dạng chuỗi, `user.email` là email đã lưu, `user.role` chứa mã vai trò trong `vai_tro` và `user.exp` là thời điểm Access Token hết hạn (Unix giây). Cả hai token chứa `sub` trùng với `accountNo`, mã phiên `sid`, `iat`, `exp` và `type` tương ứng là `access` hoặc `refresh`. Người dùng cần đăng nhập lại một lần để nhận Refresh Token nếu đang dùng phiên cũ.
+`user.accountNo` là ID tài khoản dạng chuỗi, `user.email` là email đã lưu, `user.role` chứa mã vai trò trong `vai_tro` và `user.exp` là thời điểm Access Token hết hạn (Unix giây). Cả hai token chứa `sub` trùng với `accountNo`, mã phiên `sid`, mã token `jti`, `iat`, `exp` và `type` tương ứng là `access` hoặc `refresh`.
 
 | HTTP | Trường hợp |
 |---|---|
 | 400 | Dữ liệu sai định dạng, thiếu hoặc thừa trường. |
 | 401 | Email hoặc mật khẩu không chính xác. |
-| 403 | Mật khẩu đúng nhưng tài khoản bị khóa hoặc chưa được cấp vai trò. |
+| 403 | Origin không hợp lệ, tài khoản bị khóa hoặc chưa được cấp vai trò hợp lệ. |
 | 429 | Vượt giới hạn đăng nhập. Header `Retry-After` và trường `message` cho biết số giây cần chờ. |
 
 API đếm các yêu cầu vượt qua kiểm tra DTO trong từng khoảng 60 giây tính từ lần thử đầu tiên. Mỗi email được thử tối đa 5 lần. Đăng nhập thành công đặt lại bộ đếm của email. Mỗi IP được gửi tối đa 30 yêu cầu trong 60 giây, kể cả khi đăng nhập thành công.
@@ -132,12 +132,19 @@ Bộ đếm nằm trong bộ nhớ từng tiến trình backend và được xó
 
 ### Làm mới Access Token và đăng xuất
 
-Web gọi cả hai API với `withCredentials: true` để trình duyệt gửi cookie. Nếu dùng JSON, gửi body `{"refreshToken":"<refreshToken>"}` cho cả hai API. Backend ưu tiên token trong body khi có cả hai.
+Web gọi cả hai API bằng `authClient` với `withCredentials: true`, không gửi body. Chỉ cần cookie Refresh Token, kể cả khi Access Token đã hết hạn. Backend từ chối Origin thiếu, `null` hoặc không khớp với mã HTTP 403 trước khi thay đổi phiên.
 
-- `PUT /api/auth/refresh_token` kiểm tra chữ ký bằng khóa refresh, loại token, hạn dùng, phiên và trạng thái tài khoản. Phản hồi HTTP 200 gồm `accessToken` mới và `user` với vai trò hiện tại. Refresh Token và hạn phiên giữ nguyên. Refresh Token sai hoặc hết hạn trả về HTTP 401.
-- `DELETE /api/auth/logout` đánh dấu `thu_hoi_luc` của đúng phiên. Nếu không gửi token trong body, API dùng Bearer của tab hiện tại, hoặc dùng cookie khi thiếu Bearer. Khi Access Token đã hết hạn, cookie Refresh Token phải thuộc cùng phiên để đăng xuất. API chỉ xóa cookie của phiên vừa đăng xuất.
+| API | HTTP | Kết quả |
+|---|---|---|
+| `POST /api/auth/refresh-token` | 200 | Trả JSON `{ accessToken, user }` như đăng nhập, với vai trò hiện tại. Header `Set-Cookie` thay Refresh Token. Mã phiên và hạn phiên giữ nguyên. |
+| `POST /api/auth/refresh-token` | 401 | Thiếu cookie, token sai chữ ký, sai loại, hết hạn hoặc phiên không còn hiệu lực. |
+| `POST /api/auth/refresh-token` | 401 với `code: REFRESH_TOKEN_REUSED` | Token đã được thay thế. Backend thu hồi cả phiên đó, bao gồm các token vừa cấp. Các phiên khác vẫn hoạt động. |
+| `POST /api/auth/refresh-token` | 403 | Tài khoản bị khóa hoặc vai trò không hợp lệ. |
+| `POST /api/auth/logout` | 200 | Đánh dấu `thu_hoi_luc`, xóa cookie bằng `Max-Age=0` và trả `{"message":"Đăng xuất thành công."}`. Có thể gọi lại khi cookie đã bị xóa. |
 
-Các module frontend gọi API được bảo vệ qua [apiClient](frontend/src/lib/api-client.ts). Khi nhiều yêu cầu cùng nhận lỗi hết hạn, Axios dùng chung một lần refresh rồi gửi lại từng yêu cầu tối đa một lần. Nếu tải lại trang khi Access Token hết hạn, frontend thử refresh trước khi hiển thị trang. Khi gặp lỗi mạng hoặc máy chủ, chọn **Thử lại** để khôi phục phiên. Khi refresh bị từ chối với mã 401 hoặc 403, người dùng cần đăng nhập lại.
+Khi đăng xuất, frontend gửi thêm Bearer nếu có để xác định phiên của tab hiện tại. Nếu một tab khác đã đăng nhập, backend giữ lại cookie của phiên mới. Khi Bearer đã hết hạn, API yêu cầu cookie cùng phiên và trả 401 nếu cookie bị thiếu hoặc thuộc phiên khác.
+
+Các module frontend gọi API được bảo vệ qua [apiClient](frontend/src/lib/api-client.ts). Chỉ khi nhận HTTP 410 với `code: ACCESS_TOKEN_EXPIRED`, Axios mới tự refresh và gửi lại từng yêu cầu tối đa một lần. Các yêu cầu trong cùng tab dùng chung một lần refresh. Trên trình duyệt hỗ trợ Web Locks, các tab lần lượt refresh để tránh gửi trùng cookie. Nếu tải lại trang khi Access Token hết hạn, frontend thử refresh trước khi hiển thị trang. Khi gặp lỗi mạng hoặc máy chủ, chọn **Thử lại** để khôi phục phiên. Khi refresh bị từ chối với mã 401 hoặc 403, người dùng cần đăng nhập lại.
 
 Khi đăng xuất lúc mất mạng, ứng dụng xóa thông tin đăng nhập trên thiết bị và thông báo nếu chưa thể xác nhận việc thu hồi phiên trên máy chủ. Lỗi 401 ở tab cũ không tự gọi API đăng xuất của phiên mới.
 
@@ -216,7 +223,13 @@ Chạy `npm run migration:run -w backend` để áp dụng các migration còn t
 
 Migration [CreateLoginSessions](backend/src/database/migrations/1798527457269-CreateLoginSessions.ts) tạo bảng `phien_dang_nhap` với mã phiên, ID tài khoản, hạn dùng và thời điểm thu hồi. Đặt `thu_hoi_luc` thành thời điểm hiện tại để vô hiệu hóa một phiên. Hoàn tác migration này sẽ xóa bảng và toàn bộ phiên đăng nhập.
 
-Nếu đã nhập schema bằng SQL và chưa có bảng `migrations`, migration khởi tạo sẽ dừng vì các bảng nghiệp vụ đã tồn tại. Khi đã có `tai_khoan` nhưng thiếu `phien_dang_nhap`, chỉ chạy câu `CREATE TABLE phien_dang_nhap` trong hàm `up` của migration trên.
+Migration [AddRefreshTokenId](backend/src/database/migrations/1798527457270-AddRefreshTokenId.ts) thêm cột `ma_refresh_token` để lưu `jti` hiện hành của phiên. Mỗi lần refresh, transaction chỉ thay mã nếu nó vẫn khớp với token đã gửi. Các phiên cũ thiếu mã này cần đăng nhập lại khi làm mới token. Hoàn tác migration bằng `npm run migration:revert -w backend` khi đây là migration gần nhất sẽ xóa cột này. Khi đó cần dùng lại phiên bản backend tương ứng.
+
+Nếu đã nhập schema bằng SQL và chưa có bảng `migrations`, migration khởi tạo sẽ dừng vì các bảng nghiệp vụ đã tồn tại. Khi đã có `tai_khoan` nhưng thiếu `phien_dang_nhap`, chạy câu `CREATE TABLE phien_dang_nhap` trong hàm `up` của `CreateLoginSessions` trước. Nếu bảng phiên chưa có cột `ma_refresh_token`, chạy một lần câu lệnh sau.
+
+```sql
+ALTER TABLE phien_dang_nhap ADD ma_refresh_token CHAR(36) NULL;
+```
 
 Đặt entity trong thư mục tính năng, đặt tên theo mẫu `*.entity.ts`. Đăng ký entity trong module của tính năng bằng `TypeOrmModule.forFeature([Entity])` để sử dụng repository qua `@InjectRepository(Entity)`.
 

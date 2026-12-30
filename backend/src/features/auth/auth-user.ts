@@ -12,6 +12,14 @@ export interface AuthUser {
   exp: number
 }
 
+export interface AuthSession {
+  accessToken: string
+  user: AuthUser
+  refreshToken: string
+  refreshExp: number
+  rememberMe: boolean
+}
+
 export interface AuthRequest extends IncomingMessage {
   user?: AuthUser
 }

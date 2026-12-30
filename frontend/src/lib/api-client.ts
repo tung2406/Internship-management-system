@@ -49,8 +49,10 @@ export async function loginApi(payload: LoginPayload): Promise<LoginResponse> {
 export async function logoutApi() {
   const auth = useAuthStore.getState().auth
   auth.reset()
-  await authClient.delete('/auth/logout', {
-    headers: { Authorization: `Bearer ${auth.accessToken}` },
+  await authClient.post('/auth/logout', undefined, {
+    headers: auth.accessToken
+      ? { Authorization: `Bearer ${auth.accessToken}` }
+      : undefined,
   })
 }
 
@@ -67,11 +69,18 @@ function refreshRejected(error: unknown) {
 
 let refreshTokenPromise: Promise<void> | null = null
 
+function requestRefresh() {
+  const send = () => authClient.post<LoginResponse>('/auth/refresh-token')
+  // Tabs share the rotating cookie. Let the previous tab receive its new cookie first.
+  return navigator.locks
+    ? navigator.locks.request('auth-refresh', send)
+    : send()
+}
+
 function refreshTokenApi() {
   if (!refreshTokenPromise) {
     const auth = useAuthStore.getState().auth
-    refreshTokenPromise = authClient
-      .put<LoginResponse>('/auth/refresh_token')
+    refreshTokenPromise = requestRefresh()
       .then(({ data }) => {
         // Ignore a late response after logout or a switch to another account.
         if (useAuthStore.getState().auth.accessToken !== auth.accessToken)
