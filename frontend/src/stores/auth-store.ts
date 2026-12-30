@@ -16,6 +16,7 @@ interface AuthState {
     user: AuthUser | null
     setUser: (user: AuthUser | null) => void
     accessToken: string
+    rememberMe: boolean
     setAccessToken: (accessToken: string, remember?: boolean) => void
     resetAccessToken: () => void
     reset: () => void
@@ -26,13 +27,18 @@ function getInitialSession() {
   const cookieState = getCookie(ACCESS_TOKEN)
   if (!cookieState) return null
   try {
-    const accessToken: unknown = JSON.parse(cookieState)
-    if (typeof accessToken === 'string') {
-      const user = readSessionUser(accessToken)
-      if (user) return { accessToken, user }
+    const saved = JSON.parse(decodeURIComponent(cookieState))
+    const accessToken = typeof saved === 'string' ? saved : saved?.accessToken
+    if (typeof accessToken === 'string' && accessToken) {
+      // An expired access token can be renewed before the router starts.
+      return {
+        accessToken,
+        rememberMe: saved.rememberMe === true,
+        user: readSessionUser(accessToken),
+      }
     }
   } catch {
-    // Discard malformed cookies as well as expired sessions.
+    // Discard malformed cookies.
   }
   removeCookie(ACCESS_TOKEN)
   return null
@@ -42,7 +48,9 @@ export const useAuthStore = create<AuthState>()(set => {
   const session = getInitialSession()
   const reset = () => {
     removeCookie(ACCESS_TOKEN)
-    set(state => ({ auth: { ...state.auth, user: null, accessToken: '' } }))
+    set(state => ({
+      auth: { ...state.auth, user: null, accessToken: '', rememberMe: false },
+    }))
   }
 
   return {
@@ -50,13 +58,23 @@ export const useAuthStore = create<AuthState>()(set => {
       user: session?.user ?? null,
       setUser: user => set(state => ({ auth: { ...state.auth, user } })),
       accessToken: session?.accessToken ?? '',
+      rememberMe: session?.rememberMe ?? false,
       setAccessToken: (accessToken, remember = true) => {
         setCookie(
           ACCESS_TOKEN,
-          JSON.stringify(accessToken),
+          encodeURIComponent(
+            JSON.stringify({ accessToken, rememberMe: remember })
+          ),
           remember ? undefined : null
         )
-        set(state => ({ auth: { ...state.auth, user: null, accessToken } }))
+        set(state => ({
+          auth: {
+            ...state.auth,
+            user: null,
+            accessToken,
+            rememberMe: remember,
+          },
+        }))
       },
       resetAccessToken: reset,
       reset,

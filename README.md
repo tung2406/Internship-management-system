@@ -37,12 +37,14 @@ Copy-Item .env.example .env
 | `DB_USER` | Mặc định là `root`. Có thể dùng tài khoản MySQL có quyền truy cập cơ sở dữ liệu. |
 | `DB_PASSWORD` | Mật khẩu của tài khoản MySQL |
 | `DB_ALLOW_PUBLIC_KEY_RETRIEVAL` | Mặc định `false`. Với MySQL local tại `127.0.0.1`, có thể đặt `true` khi driver báo `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`. |
-| `JWT_SECRET` | Bắt buộc. Khóa bí mật ngẫu nhiên dài ít nhất 32 ký tự. |
-| `JWT_EXPIRES_IN` | Thời hạn của access token tính bằng giây, mặc định `3600`. |
+| `JWT_ACCESS_SECRET` | Khóa ký Access Token, bắt buộc và dài ít nhất 32 ký tự. |
+| `JWT_ACCESS_EXPIRES_IN` | Thời hạn Access Token tính bằng giây, mặc định `3600` (1 giờ). |
+| `JWT_REFRESH_SECRET` | Khóa ký Refresh Token, bắt buộc, dài ít nhất 32 ký tự và khác khóa Access Token. |
+| `JWT_REFRESH_EXPIRES_IN` | Thời hạn Refresh Token và phiên đăng nhập tính bằng giây, mặc định `1209600` (14 ngày). |
 | `ADMIN_EMAIL` | Email dùng để tạo quản trị viên đầu tiên. Để trống cả hai biến `ADMIN_*` để bỏ qua bước này. |
 | `ADMIN_PASSWORD` | Mật khẩu ban đầu của quản trị viên, tối thiểu 6 ký tự và tối đa 72 byte. |
 
-Tạo khóa một lần bằng lệnh sau và điền kết quả vào `JWT_SECRET` trong `.env`. Giữ khóa và mật khẩu ngoài Git.
+Khi cài mới, chạy lệnh sau hai lần để tạo hai khóa độc lập và điền vào `.env`. Nếu đã có cấu hình cũ, đổi tên `JWT_SECRET` thành `JWT_ACCESS_SECRET` và `JWT_EXPIRES_IN` thành `JWT_ACCESS_EXPIRES_IN`, sau đó tạo khóa riêng cho `JWT_REFRESH_SECRET`. Khởi động lại backend sau khi đổi cấu hình. Giữ khóa và mật khẩu ngoài Git.
 
 ```bash
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
@@ -54,7 +56,7 @@ Khởi động MySQL và tạo cơ sở dữ liệu trước khi chạy backend.
 CREATE DATABASE IF NOT EXISTS intern_management CHARACTER SET utf8mb4;
 ```
 
-Với database mới, chạy `npm run migration:run -w backend` theo mục 5 trước khi khởi động backend. Nếu đã nhập schema bằng SQL, kiểm tra hai bảng `tai_khoan`, `vai_tro` và vai trò `QUAN_TRI` trước khi cấu hình admin.
+Với database mới hoặc đang dùng migration của TypeORM, chạy `npm run migration:run -w backend` theo mục 5 trước khi khởi động backend. Nếu đã nhập schema bằng SQL, xem hướng dẫn tạo bảng phiên ở mục 5 và kiểm tra hai bảng `tai_khoan`, `vai_tro` cùng vai trò `QUAN_TRI` trước khi cấu hình admin.
 
 Khi có đủ `ADMIN_EMAIL` và `ADMIN_PASSWORD`, backend chỉ tạo tài khoản nếu chưa có quản trị viên. Backend giữ nguyên mật khẩu của admin hiện có. Nếu email đã thuộc về tài khoản khác và chưa có admin, backend báo lỗi khi khởi động để tránh cấp nhầm quyền. Có thể xóa hai giá trị này khỏi `.env` sau lần tạo thành công.
 
@@ -63,6 +65,8 @@ Nếu thay đổi cổng hoặc địa chỉ backend, tạo `frontend/.env.local
 ```dotenv
 VITE_API_URL=http://localhost:3000/api
 ```
+
+Để trình duyệt gửi cookie Refresh Token, dùng cùng tên máy cho frontend và backend khi chạy local. Ví dụ, dùng `localhost` cho cả hai hoặc `127.0.0.1` cho cả hai. Khi triển khai, dùng HTTPS, đặt `NODE_ENV=production` để bật `Secure` và đặt frontend cùng site với backend vì cookie dùng `SameSite=Lax`.
 
 Giữ thông tin đăng nhập MySQL trong `.env` ở thư mục gốc và tránh đưa tệp này lên Git.
 
@@ -83,15 +87,23 @@ npm run dev:frontend
 | Địa chỉ mặc định | Kết quả |
 |---|---|
 | [Frontend](http://localhost:5173) | Giao diện React |
-| `POST /api/auth/login` | Nhận JSON gồm `email` và `password`. HTTP 200 trả về `accessToken` và `user`. |
+| `POST /api/auth/login` | Đăng nhập bằng `email`, `password` và tùy chọn `rememberMe`. |
+| `PUT /api/auth/refresh_token` | Cấp Access Token mới và trả về thông tin tài khoản hiện tại. |
+| `DELETE /api/auth/logout` | Thu hồi phiên hiện tại và xóa cookie Refresh Token. |
+| `GET /api/auth/me` | Trả về thông tin `user` hiện tại của tài khoản đã đăng nhập. |
+| `GET /api/departments` | Cả bốn vai trò đã đăng nhập được xem danh sách phòng ban. |
+| `POST /api/departments`, `PATCH /api/departments/:id`, `DELETE /api/departments/:id` | Chỉ `QUAN_TRI` được thêm, sửa, xóa phòng ban. |
 | [`GET /api/health`](http://localhost:3000/api/health) | HTTP 200 nếu API đang chạy |
 | [`GET /api/health/db`](http://localhost:3000/api/health/db) | HTTP 200 nếu kết nối MySQL thành công, HTTP 503 nếu không kết nối được |
 
 ### Đăng nhập
 
-`POST /api/auth/login` nhận JSON gồm `email` (tối đa 150 ký tự sau khi bỏ khoảng trắng ở hai đầu) và `password` (ít nhất 6 ký tự, tối đa 72 byte UTF-8). API phân biệt dấu trong email và bỏ qua khác biệt chữ hoa, chữ thường. Frontend tự xử lý tùy chọn ghi nhớ đăng nhập.
+`POST /api/auth/login` nhận JSON gồm `email` (tối đa 150 ký tự sau khi bỏ khoảng trắng ở hai đầu) và `password` (ít nhất 6 ký tự, tối đa 72 byte UTF-8). API phân biệt dấu trong email và bỏ qua khác biệt chữ hoa, chữ thường.
 
-Ví dụ phản hồi HTTP 200 với tài khoản người hướng dẫn
+- Web gửi thêm `rememberMe` dạng boolean. Backend đặt Refresh Token trong cookie `HttpOnly` với `Path=/api/auth`. Khi chọn ghi nhớ, cookie có hạn 7 ngày. Khi bỏ chọn, cookie chỉ dùng cho phiên trình duyệt.
+- Khi thử API bằng Postman, bỏ trường `rememberMe` để nhận thêm `refreshToken` trong JSON và dùng token này trong body khi refresh hoặc đăng xuất.
+
+Ví dụ dưới đây là phản hồi HTTP 200 khi đăng nhập từ web bằng tài khoản người hướng dẫn.
 
 ```json
 {
@@ -105,7 +117,7 @@ Ví dụ phản hồi HTTP 200 với tài khoản người hướng dẫn
 }
 ```
 
-`user.accountNo` là ID tài khoản dạng chuỗi, `user.email` là email đã lưu, `user.role` chứa mã vai trò trong `vai_tro` và `user.exp` là thời điểm JWT hết hạn (Unix giây). JWT chứa `sub` trùng với `accountNo`, `role`, `iat` và `exp`.
+`user.accountNo` là ID tài khoản dạng chuỗi, `user.email` là email đã lưu, `user.role` chứa mã vai trò trong `vai_tro` và `user.exp` là thời điểm Access Token hết hạn (Unix giây). Cả hai token chứa `sub` trùng với `accountNo`, mã phiên `sid`, `iat`, `exp` và `type` tương ứng là `access` hoặc `refresh`. Người dùng cần đăng nhập lại một lần để nhận Refresh Token nếu đang dùng phiên cũ.
 
 | HTTP | Trường hợp |
 |---|---|
@@ -118,15 +130,64 @@ API đếm các yêu cầu vượt qua kiểm tra DTO trong từng khoảng 60 g
 
 Bộ đếm nằm trong bộ nhớ từng tiến trình backend và được xóa khi khởi động lại. Khi chạy nhiều tiến trình, cần dùng kho lưu trữ chung nếu muốn áp dụng cùng một giới hạn trên toàn hệ thống.
 
+### Làm mới Access Token và đăng xuất
+
+Web gọi cả hai API với `withCredentials: true` để trình duyệt gửi cookie. Nếu dùng JSON, gửi body `{"refreshToken":"<refreshToken>"}` cho cả hai API. Backend ưu tiên token trong body khi có cả hai.
+
+- `PUT /api/auth/refresh_token` kiểm tra chữ ký bằng khóa refresh, loại token, hạn dùng, phiên và trạng thái tài khoản. Phản hồi HTTP 200 gồm `accessToken` mới và `user` với vai trò hiện tại. Refresh Token và hạn phiên giữ nguyên. Refresh Token sai hoặc hết hạn trả về HTTP 401.
+- `DELETE /api/auth/logout` đánh dấu `thu_hoi_luc` của đúng phiên và xóa cookie. Có thể đăng xuất bằng Refresh Token ngay cả khi Access Token đã hết hạn. Nếu thiếu Refresh Token, API chấp nhận Access Token còn hiệu lực trong header Bearer. Các phiên khác của cùng tài khoản vẫn hoạt động.
+
+Các module frontend gọi API được bảo vệ qua [apiClient](frontend/src/lib/api-client.ts). Khi nhiều yêu cầu cùng nhận lỗi hết hạn, Axios dùng chung một lần refresh rồi gửi lại từng yêu cầu tối đa một lần. Nếu tải lại trang khi Access Token hết hạn, frontend thử refresh trước khi khởi tạo router. Khi refresh bị từ chối, người dùng cần đăng nhập lại.
+
+### Xác thực và phân quyền API
+
+Gửi `Authorization: Bearer <accessToken>` khi gọi API được bảo vệ. Để kiểm tra tài khoản, thay `<accessToken>` trong lệnh sau bằng token nhận từ API đăng nhập.
+
+```bash
+curl -H "Authorization: Bearer <accessToken>" http://localhost:3000/api/auth/me
+```
+
+Mỗi lần đăng nhập tạo một phiên riêng có thời hạn theo `JWT_REFRESH_EXPIRES_IN`. Với mỗi yêu cầu, `JwtStrategy` kiểm tra chữ ký HS256, thời hạn, loại token và phiên thuộc đúng tài khoản. Guard dùng vai trò hiện tại trong MySQL nên việc khóa tài khoản hoặc đổi quyền có hiệu lực từ yêu cầu tiếp theo.
+
+| HTTP | Cách xử lý trên frontend |
+|---|---|
+| 401 | Thiếu hoặc sai Bearer token, dùng Refresh Token, phiên hết hạn, bị thu hồi hoặc không còn tồn tại. Yêu cầu đăng nhập lại. |
+| 403 | Tài khoản bị khóa, vai trò không hợp lệ hoặc thiếu quyền truy cập. Hiển thị thông báo từ `message`. |
+| 410 | Khi `response.data.code === 'ACCESS_TOKEN_EXPIRED'`, Axios tự làm mới Access Token và gửi lại yêu cầu. |
+
+### Dùng Guard trong module khác
+
+Thêm `AuthModule` từ `../auth` vào `imports` của module nghiệp vụ như [DepartmentsModule](backend/src/features/departments/departments.module.ts). Ví dụ dưới đây chỉ cho phép quản trị viên và nhân sự xem thông tin người đang truy cập.
+
+```ts
+import { Controller, Get, UseGuards } from '@nestjs/common'
+import { CurrentUser, JwtAuthGuard, Roles, RolesGuard, type AuthUser } from '../auth'
+
+@Controller('reports')
+@UseGuards(JwtAuthGuard, RolesGuard)
+export class ReportsController {
+  @Get('viewer')
+  @Roles('QUAN_TRI', 'HR')
+  viewer(@CurrentUser() user: AuthUser) {
+    return user
+  }
+}
+```
+
+- API chỉ cần đăng nhập dùng `@UseGuards(JwtAuthGuard)`. `@CurrentUser()` trả về `accountNo`, `email`, `role` và `exp`.
+- Khi giới hạn quyền, đặt `JwtAuthGuard` trước `RolesGuard`. Người dùng cần có một trong các vai trò ghi trong `@Roles(...)`. Kể cả `QUAN_TRI` cũng cần được liệt kê nếu được phép truy cập.
+- `@Roles` ở phương thức thay thế danh sách trên controller. [DepartmentsController](backend/src/features/departments/departments.controller.ts) đặt quyền mặc định cho `QUAN_TRI` và mở quyền đọc cho cả bốn vai trò.
+
 ## 4. Kiểm thử và build
 
 ```bash
 npm test
+node --test frontend/test/*.test.mjs
 npm run build
 npm run start:backend
 ```
 
-`npm test` kiểm thử trạng thái hệ thống, đăng nhập và khởi tạo admin với dữ liệu mô phỏng. `npm run build` tạo bản build của cả hai workspace. `npm run start:backend` chạy bản build NestJS và cần kết nối MySQL.
+`npm test` chạy bộ kiểm thử backend với dữ liệu mô phỏng. `node --test frontend/test/*.test.mjs` kiểm tra khôi phục phiên, vai trò và xử lý refresh của Axios. `npm run build` tạo bản build của cả hai workspace. `npm run start:backend` chạy bản build NestJS và cần kết nối MySQL.
 
 ## 5. TypeORM và migration
 
@@ -150,6 +211,10 @@ Migration `SeedDefaultRoles` tạo 4 vai trò trong bảng `vai_tro` với ID t�
 | `THUC_TAP_SINH` | Thực tập sinh |
 
 Chạy `npm run migration:run -w backend` để áp dụng các migration còn thiếu, bao gồm migration tạo vai trò. Khi hoàn tác migration tạo vai trò, cần xử lý các tài khoản hoặc liên kết quyền đang tham chiếu đến vai trò trước.
+
+Migration [CreateLoginSessions](backend/src/database/migrations/1798527457269-CreateLoginSessions.ts) tạo bảng `phien_dang_nhap` với mã phiên, ID tài khoản, hạn dùng và thời điểm thu hồi. Đặt `thu_hoi_luc` thành thời điểm hiện tại để vô hiệu hóa một phiên. Hoàn tác migration này sẽ xóa bảng và toàn bộ phiên đăng nhập.
+
+Nếu đã nhập schema bằng SQL và chưa có bảng `migrations`, migration khởi tạo sẽ dừng vì các bảng nghiệp vụ đã tồn tại. Khi đã có `tai_khoan` nhưng thiếu `phien_dang_nhap`, chỉ chạy câu `CREATE TABLE phien_dang_nhap` trong hàm `up` của migration trên.
 
 Đặt entity trong thư mục tính năng, đặt tên theo mẫu `*.entity.ts`. Đăng ký entity trong module của tính năng bằng `TypeOrmModule.forFeature([Entity])` để sử dụng repository qua `@InjectRepository(Entity)`.
 
@@ -184,7 +249,8 @@ backend/
     health/               Module kiểm tra trạng thái API và MySQL
     features/
       accounts/           Entity tài khoản, vai trò và AccountsService dùng chung
-      auth/               Đăng nhập và cấu hình JWT
+      auth/               Đăng nhập, phiên, JWT, Guard và Decorator dùng chung
+      departments/        Quản lý phòng ban và ví dụ phân quyền theo vai trò
     shared/               Hàm băm và kiểm tra mật khẩu bằng bcrypt
   test/                   Kiểm thử backend
 frontend/

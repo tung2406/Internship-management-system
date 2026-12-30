@@ -1,6 +1,8 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
+import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { useAuthStore } from '@/stores/auth-store'
+import { logoutApi } from '@/lib/api-client'
 
 interface SignOutDialogProps {
   open: boolean
@@ -9,15 +11,18 @@ interface SignOutDialogProps {
 
 export function SignOutDialog({ open, onOpenChange }: SignOutDialogProps) {
   const navigate = useNavigate()
-  const { auth } = useAuthStore()
-
-  const handleSignOut = () => {
-    auth.reset()
-    navigate({
-      to: '/',
-      replace: true,
-    })
-  }
+  const queryClient = useQueryClient()
+  const { mutate, isPending } = useMutation({
+    mutationFn: logoutApi,
+    onError: () =>
+      toast.error(
+        'Đã đăng xuất trên thiết bị này nhưng chưa xác nhận được với máy chủ.'
+      ),
+    onSettled: () => {
+      queryClient.clear()
+      navigate({ to: '/', replace: true })
+    },
+  })
 
   return (
     <ConfirmDialog
@@ -27,7 +32,8 @@ export function SignOutDialog({ open, onOpenChange }: SignOutDialogProps) {
       desc='Bạn có chắc chắn muốn đăng xuất? Bạn sẽ cần đăng nhập lại để truy cập tài khoản.'
       confirmText='Đăng xuất'
       destructive
-      handleConfirm={handleSignOut}
+      isLoading={isPending}
+      handleConfirm={() => mutate()}
       className='sm:max-w-sm'
     />
   )

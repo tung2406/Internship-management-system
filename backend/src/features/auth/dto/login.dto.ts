@@ -1,5 +1,13 @@
 import { Transform } from 'class-transformer'
-import { IsByteLength, IsEmail, IsString, MaxLength, MinLength } from 'class-validator'
+import {
+  IsBoolean,
+  IsByteLength,
+  IsEmail,
+  IsString,
+  MaxLength,
+  MinLength,
+  ValidateIf,
+} from 'class-validator'
 
 function readText(value: unknown) {
   // The email and byte-length validators cannot encode unpaired UTF-16 surrogates.
@@ -21,4 +29,8 @@ export class LoginDto {
   @MinLength(6)
   @IsByteLength(0, 72)
   password!: string
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  rememberMe?: boolean
 }

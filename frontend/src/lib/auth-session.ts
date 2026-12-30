@@ -2,24 +2,34 @@ import { z } from 'zod'
 
 const sessionClaims = z.object({
   sub: z.string().min(1),
+  sid: z.string().optional(),
   role: z.array(z.string()),
   exp: z.number().int(),
 })
 
 // The login token contains the account ID and roles, but not the email.
 // These claims restore the UI only. API authorization belongs to the server.
-export function readSessionUser(token: string) {
+function readClaims(token: string) {
   const parts = token.split('.')
   if (parts.length !== 3 || parts.some(part => !part)) return null
 
   try {
     const payload = parts[1].replace(/-/g, '+').replace(/_/g, '/')
-    const { sub, role, exp } = sessionClaims.parse(JSON.parse(atob(payload)))
-    if (exp <= Date.now() / 1000) return null
-    return { accountNo: sub, role, exp }
+    return sessionClaims.parse(JSON.parse(atob(payload)))
   } catch {
     return null
   }
+}
+
+export function readSessionUser(token: string) {
+  const claims = readClaims(token)
+  if (!claims || claims.exp <= Date.now() / 1000) return null
+  return { accountNo: claims.sub, role: claims.role, exp: claims.exp }
+}
+
+export function sameSession(first: string, second: string) {
+  const sid = readClaims(first)?.sid
+  return !!sid && sid === readClaims(second)?.sid
 }
 
 export type DashboardRole = 'intern' | 'mentor' | 'hr' | 'admin'

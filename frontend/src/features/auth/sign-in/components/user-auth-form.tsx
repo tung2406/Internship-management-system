@@ -56,8 +56,7 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
   })
 
   const { mutate, isPending } = useMutation({
-    mutationFn: ({ email, password }: SignInFormValues) =>
-      loginApi({ email, password }),
+    mutationFn: (values: SignInFormValues) => loginApi(values),
     onSuccess: (data, variables) => {
       auth.setAccessToken(data.accessToken, variables.rememberMe)
       auth.setUser(data.user)

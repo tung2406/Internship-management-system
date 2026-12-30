@@ -1,18 +1,38 @@
 import {
   Body,
   Controller,
+  Delete,
+  Get,
   Header,
+  Headers,
   HttpCode,
   HttpException,
   HttpStatus,
   Ip,
   Post,
+  Put,
   Res,
+  UnauthorizedException,
+  UseGuards,
 } from '@nestjs/common'
 import type { ServerResponse } from 'node:http'
+import type { AuthUser } from './auth-user'
 import { AuthService } from './auth.service'
+import { CurrentUser } from './decorators/current-user.decorator'
 import { LoginDto } from './dto/login.dto'
+import { RefreshTokenDto } from './dto/refresh-token.dto'
+import { JwtAuthGuard, readBearerToken } from './guards/jwt-auth.guard'
 import { LoginRateLimiter } from './login-rate-limiter'
+
+function refreshCookie(token: string, maxAge?: number) {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : ''
+  const lifetime = maxAge === undefined ? '' : `; Max-Age=${maxAge}`
+  return `refreshToken=${token}; Path=/api/auth; HttpOnly; SameSite=Lax${secure}${lifetime}`
+}
+
+function readRefreshToken(input: RefreshTokenDto, cookie?: string) {
+  return input.refreshToken ?? /(?:^|;\s*)refreshToken=([^;]+)/.exec(cookie ?? '')?.[1]
+}
 
 @Controller('auth')
 export class AuthController {
@@ -40,6 +60,40 @@ export class AuthController {
 
     const result = await this.auth.login(input)
     this.limiter.resetEmail(input.email)
-    return result
+    // Web clients choose a session cookie or seven days with the existing remember-me option.
+    if (input.rememberMe === undefined) return result
+    const { refreshToken, ...session } = result
+    const maxAge = input.rememberMe ? 7 * 24 * 60 * 60 : undefined
+    response.setHeader('Set-Cookie', refreshCookie(refreshToken, maxAge))
+    return session
+  }
+
+  @Put('refresh_token')
+  @Header('Cache-Control', 'no-store')
+  refreshToken(@Body() input: RefreshTokenDto, @Headers('cookie') cookie?: string) {
+    const token = readRefreshToken(input, cookie)
+    if (!token) throw new UnauthorizedException('Thiếu Refresh Token.')
+    return this.auth.refreshToken(token)
+  }
+
+  @Delete('logout')
+  @Header('Cache-Control', 'no-store')
+  logout(
+    @Body() input: RefreshTokenDto,
+    @Res({ passthrough: true }) response: ServerResponse,
+    @Headers('cookie') cookie?: string,
+    @Headers('authorization') authorization?: string,
+  ) {
+    response.setHeader('Set-Cookie', refreshCookie('', 0))
+    const token = readRefreshToken(input, cookie)
+    if (token !== undefined) return this.auth.logout(token, 'refresh')
+    return this.auth.logout(readBearerToken(authorization), 'access')
+  }
+
+  @Get('me')
+  @UseGuards(JwtAuthGuard)
+  @Header('Cache-Control', 'no-store')
+  me(@CurrentUser() user: AuthUser) {
+    return user
   }
 }

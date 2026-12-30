@@ -1,9 +1,16 @@
-import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common'
+import { Injectable, UnauthorizedException } from '@nestjs/common'
 import { JwtService } from '@nestjs/jwt'
+import { InjectRepository } from '@nestjs/typeorm'
+import { randomUUID } from 'node:crypto'
+import { IsNull, Repository } from 'typeorm'
 import { hashPassword, verifyPassword } from '../../shared/password'
 import { AccountsService } from '../accounts/accounts.service'
-import { AccountStatus } from '../accounts/entities/account.entity'
+import type { Account } from '../accounts/entities/account.entity'
+import { getActiveRole } from './auth-user'
 import { LoginDto, loginEmailKey } from './dto/login.dto'
+import { LoginSession } from './entities/login-session.entity'
+import { JwtConfig } from './jwt.config'
+import { JwtStrategy } from './jwt.strategy'
 
 @Injectable()
 export class AuthService {
@@ -13,6 +20,9 @@ export class AuthService {
   constructor(
     private readonly accounts: AccountsService,
     private readonly jwt: JwtService,
+    private readonly config: JwtConfig,
+    private readonly strategy: JwtStrategy,
+    @InjectRepository(LoginSession) private readonly sessions: Repository<LoginSession>,
   ) {}
 
   async login({ email, password }: LoginDto) {
@@ -25,20 +35,45 @@ export class AuthService {
     if (!account || !matches) {
       throw new UnauthorizedException('Email hoặc mật khẩu không chính xác.')
     }
-    if (account.status !== AccountStatus.Active) {
-      throw new ForbiddenException('Tài khoản đã bị khóa.')
-    }
 
-    const roleName = account.role?.name?.trim()
-    if (!roleName) {
-      throw new ForbiddenException('Tài khoản chưa được cấp vai trò.')
-    }
+    const sid = randomUUID()
+    const result = await this.issueAccessToken(account, sid)
+    const refreshToken = await this.jwt.signAsync(
+      { sub: String(account.id), sid, type: 'refresh' },
+      this.config.refresh,
+    )
+    const { exp } = this.jwt.decode<{ exp: number }>(refreshToken)
+    await this.sessions.insert({
+      id: sid,
+      accountId: account.id,
+      expiresAt: new Date(exp * 1000),
+    })
+    return { ...result, refreshToken }
+  }
 
+  async refreshToken(token: string) {
+    const payload = await this.strategy.verifyToken(token, 'refresh')
+    const account = await this.strategy.getSessionAccount(payload)
+    return this.issueAccessToken(account, payload.sid)
+  }
+
+  async logout(token: string, type: 'access' | 'refresh') {
+    const { sid, sub } = await this.strategy.verifyToken(token, type)
+    await this.sessions.update(
+      { id: sid, accountId: Number(sub), revokedAt: IsNull() },
+      { revokedAt: new Date() },
+    )
+    return { message: 'Đăng xuất thành công.' }
+  }
+
+  private async issueAccessToken(account: Account, sid: string) {
     const accountNo = String(account.id)
-    const role = [roleName]
-    const accessToken = await this.jwt.signAsync({ sub: accountNo, role })
+    const role = [getActiveRole(account)]
+    const accessToken = await this.jwt.signAsync(
+      { sub: accountNo, role, sid, type: 'access', jti: randomUUID() },
+      this.config.access,
+    )
     const { exp } = this.jwt.decode<{ exp: number }>(accessToken)
-
     return {
       accessToken,
       user: { accountNo, email: account.email, role, exp },
