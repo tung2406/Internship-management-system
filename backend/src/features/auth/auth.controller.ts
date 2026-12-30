@@ -23,7 +23,20 @@ import { RegisterDto } from './dto/register.dto'
 import { ResetPasswordDto } from './dto/reset-password.dto'
 import { JwtAuthGuard, readBearerToken } from './guards/jwt-auth.guard'
 import { OriginGuard } from './guards/origin.guard'
-import { LoginRateLimiter, PasswordRecoveryRateLimiter } from './login-rate-limiter'
+import {
+  LoginRateLimiter,
+  PasswordRecoveryRateLimiter,
+  RegistrationRateLimiter,
+} from './login-rate-limiter'
+
+function checkLimit(response: ServerResponse, retryAfter: number, action: string) {
+  if (!retryAfter) return
+  response.setHeader('Retry-After', retryAfter)
+  throw new HttpException(
+    `Bạn đã ${action} quá nhiều lần. Vui lòng thử lại sau ${retryAfter} giây.`,
+    HttpStatus.TOO_MANY_REQUESTS,
+  )
+}
 
 function refreshCookie(token: string, maxAge?: number) {
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : ''
@@ -48,12 +61,18 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly limiter: LoginRateLimiter,
+    private readonly registrationLimiter: RegistrationRateLimiter,
     private readonly recoveryLimiter: PasswordRecoveryRateLimiter,
   ) {}
 
   @Post('register')
   @Header('Cache-Control', 'no-store')
-  register(@Body() input: RegisterDto) {
+  register(
+    @Body() input: RegisterDto,
+    @Ip() ip: string,
+    @Res({ passthrough: true }) response: ServerResponse,
+  ) {
+    checkLimit(response, this.registrationLimiter.consume(ip, input.email), 'thử đăng ký')
     return this.auth.register(input)
   }
 
@@ -65,7 +84,7 @@ export class AuthController {
     @Ip() ip: string,
     @Res({ passthrough: true }) response: ServerResponse,
   ) {
-    this.checkRecoveryLimit(response, ip, input.email)
+    checkLimit(response, this.recoveryLimiter.consume(ip, input.email), 'yêu cầu')
     return this.auth.forgotPassword(input)
   }
 
@@ -77,19 +96,8 @@ export class AuthController {
     @Ip() ip: string,
     @Res({ passthrough: true }) response: ServerResponse,
   ) {
-    this.checkRecoveryLimit(response, ip)
+    checkLimit(response, this.recoveryLimiter.consume(ip), 'yêu cầu')
     return this.auth.resetPassword(input)
-  }
-
-  private checkRecoveryLimit(response: ServerResponse, ip: string, email?: string) {
-    const retryAfter = this.recoveryLimiter.consume(ip, email)
-    if (retryAfter) {
-      response.setHeader('Retry-After', retryAfter)
-      throw new HttpException(
-        `Bạn đã yêu cầu quá nhiều lần. Vui lòng thử lại sau ${retryAfter} giây.`,
-        HttpStatus.TOO_MANY_REQUESTS,
-      )
-    }
   }
 
   @Post('login')
@@ -101,14 +109,7 @@ export class AuthController {
     @Ip() ip: string,
     @Res({ passthrough: true }) response: ServerResponse,
   ) {
-    const retryAfter = this.limiter.consume(ip, input.email)
-    if (retryAfter) {
-      response.setHeader('Retry-After', retryAfter)
-      throw new HttpException(
-        `Bạn đã thử đăng nhập quá nhiều lần. Vui lòng thử lại sau ${retryAfter} giây.`,
-        HttpStatus.TOO_MANY_REQUESTS,
-      )
-    }
+    checkLimit(response, this.limiter.consume(ip, input.email), 'thử đăng nhập')
 
     const result = await this.auth.login(input)
     this.limiter.resetEmail(input.email)

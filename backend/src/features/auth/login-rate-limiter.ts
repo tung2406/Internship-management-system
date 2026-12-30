@@ -40,17 +40,23 @@ class AttemptCounter {
   }
 }
 
-@Injectable()
-export class LoginRateLimiter {
+class CredentialRateLimiter {
   private readonly byIp = new AttemptCounter(IP_LIMIT)
-  private readonly byEmail = new AttemptCounter(EMAIL_LIMIT)
+  protected readonly byEmail = new AttemptCounter(EMAIL_LIMIT)
 
   consume(ip: string, email: string): number {
     // Count before the first await so simultaneous requests share the same limits.
     const now = Date.now()
     return this.byIp.consume(ip, now) || this.byEmail.consume(loginEmailKey(email), now)
   }
+}
 
+// Separate providers keep registration attempts independent of login.
+@Injectable()
+export class RegistrationRateLimiter extends CredentialRateLimiter {}
+
+@Injectable()
+export class LoginRateLimiter extends CredentialRateLimiter {
   resetEmail(email: string) {
     this.byEmail.reset(loginEmailKey(email))
   }

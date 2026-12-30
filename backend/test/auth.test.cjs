@@ -17,7 +17,7 @@ const { LoginSession } = require('../dist/features/auth/entities/login-session.e
 const { PasswordReset } = require('../dist/features/auth/entities/password-reset.entity.js')
 const { PasswordResetMailer } = require('../dist/features/auth/password-reset-mailer.js')
 const { JwtConfig } = require('../dist/features/auth/jwt.config.js')
-const { LoginRateLimiter, PasswordRecoveryRateLimiter } = require('../dist/features/auth/login-rate-limiter.js')
+const { LoginRateLimiter, PasswordRecoveryRateLimiter, RegistrationRateLimiter } = require('../dist/features/auth/login-rate-limiter.js')
 const { hashPassword, verifyPassword } = require('../dist/shared/password.js')
 
 const email = 'mentor@example.test'
@@ -183,6 +183,7 @@ Module({
   providers: [
     AuthService,
     LoginRateLimiter,
+    RegistrationRateLimiter,
     PasswordRecoveryRateLimiter,
     { provide: PasswordResetMailer, useValue: mailer },
     { provide: getRepositoryToken(PasswordReset), useValue: resetRepository },
@@ -605,6 +606,22 @@ test('POST /api/auth/register rejects missing or invalid fields before creating 
     assert.equal((await register({ ...registration, ...changes })).status, 400)
   }
   assert.equal(create.mock.callCount(), 0)
+})
+
+test('Registration limits are independent of login and expire after one minute', async context => {
+  let now = Date.now()
+  context.mock.method(Date, 'now', () => now)
+  const duplicate = { ...registration, email }
+  for (let i = 0; i < 5; i++) assert.equal((await register(duplicate)).status, 409)
+  const blocked = await register({ ...duplicate, email: ` ${email.toUpperCase()} ` })
+  assert.equal(blocked.status, 429)
+  assert.equal(blocked.headers.get('retry-after'), '60')
+  assert.equal((await login({ email, password })).status, 200)
+  const limiter = app.get(RegistrationRateLimiter)
+  for (let i = 0; i < 30; i++) assert.equal(limiter.consume('192.0.2.1', `test${i}@example.test`), 0)
+  assert.equal(limiter.consume('192.0.2.1', 'other@example.test'), 60)
+  now += 60000
+  assert.equal((await register(duplicate)).status, 409)
 })
 
 test('POST /api/auth/register rejects client-supplied roles and account status', async context => {
