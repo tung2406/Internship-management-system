@@ -4,6 +4,7 @@ import {
   Activity,
   Award,
   BarChart3,
+  Building2,
   CalendarDays,
   CalendarRange,
   CheckSquare,
@@ -128,6 +129,13 @@ const ROLE_NAV_ITEMS: Record<DashboardRole, SidebarNavItem[]> = {
       group: 'Tổ chức thực tập',
     },
     {
+      id: 'departments',
+      title: 'Phòng ban',
+      to: '/departments',
+      icon: Building2,
+      group: 'Tổ chức thực tập',
+    },
+    {
       id: 'mentors',
       title: 'Mentor & Phân công',
       to: '/hr/mentors',
@@ -177,6 +185,13 @@ const ROLE_NAV_ITEMS: Record<DashboardRole, SidebarNavItem[]> = {
       to: '/admin/roles',
       icon: ShieldCheck,
       group: 'Quản trị hệ thống',
+    },
+    {
+      id: 'departments',
+      title: 'Phòng ban',
+      to: '/departments',
+      icon: Building2,
+      group: 'Tổ chức thực tập',
     },
     {
       id: 'integrations',
