@@ -1,3 +1,4 @@
+// Kiểm thử AccountsService: khởi tạo admin và tạo tài khoản theo vai trò.
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const { ConfigService } = require('@nestjs/config')

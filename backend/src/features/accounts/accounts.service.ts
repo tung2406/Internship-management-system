@@ -83,6 +83,7 @@ export class AccountsService implements OnModuleInit {
     return this.findById(account.id)
   }
 
+  // Tạo tài khoản với vai trò được chọn; hồ sơ nghiệp vụ được xử lý riêng.
   async createForRole(input: AccountInput, roleName: CreatableRoleName) {
     if (input.dateOfBirth && new Date(`${input.dateOfBirth}T00:00:00`) > new Date()) {
       throw new BadRequestException('Ngày sinh không được sau hôm nay.')

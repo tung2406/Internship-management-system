@@ -1,3 +1,4 @@
+// API tạo tài khoản cho các vai trò nghiệp vụ, chỉ dành cho quản trị viên.
 import { Body, Controller, Post, UseGuards } from '@nestjs/common'
 import { JwtAuthGuard, Roles, RolesGuard } from '../auth'
 import { AccountsService } from './accounts.service'
