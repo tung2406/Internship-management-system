@@ -1,12 +1,14 @@
 import { AuthField, EmailDto } from './credentials.dto'
 
-export class RegisterDto extends EmailDto {
+export class NewAccountDto extends EmailDto {
   @AuthField('newPassword')
   password!: string
 
   @AuthField('fullName')
   fullName!: string
+}
 
+export class RegisterDto extends NewAccountDto {
   @AuthField('phoneNumber')
   phoneNumber!: string
 

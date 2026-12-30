@@ -1,12 +1,31 @@
-import { Injectable, OnModuleInit } from '@nestjs/common'
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  OnModuleInit,
+  ServiceUnavailableException,
+} from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Repository } from 'typeorm'
+import { QueryFailedError, Repository } from 'typeorm'
 import { authFields } from '../../shared/auth-validation'
 import { hashPassword } from '../../shared/password'
+import type { RoleName } from '../auth/auth-user'
 import type { LoginSession } from '../auth/entities/login-session.entity'
 import { Account } from './entities/account.entity'
 import { Role } from './entities/role.entity'
+
+type CreatableRoleName = Exclude<RoleName, 'QUAN_TRI'>
+
+type AccountInput = {
+  email: string
+  password: string
+  fullName: string
+  phoneNumber?: string
+  dateOfBirth?: string
+  gender?: Account['gender']
+  identityNumber?: string
+}
 
 @Injectable()
 export class AccountsService implements OnModuleInit {
@@ -49,16 +68,7 @@ export class AccountsService implements OnModuleInit {
     return this.roles.findOneBy({ name })
   }
 
-  async create(input: {
-    email: string
-    password: string
-    fullName: string
-    phoneNumber?: string
-    dateOfBirth?: string
-    gender?: Account['gender']
-    identityNumber?: string
-    roleId: number
-  }) {
+  async create(input: AccountInput & { roleId: number }) {
     const passwordHash = await hashPassword(input.password)
     const account = await this.accounts.save({
       email: input.email,
@@ -71,6 +81,33 @@ export class AccountsService implements OnModuleInit {
       roleId: input.roleId,
     })
     return this.findById(account.id)
+  }
+
+  // Tạo tài khoản với vai trò được chọn; hồ sơ nghiệp vụ được xử lý riêng.
+  async createForRole(input: AccountInput, roleName: CreatableRoleName) {
+    if (input.dateOfBirth != null) {
+      const date = authFields.dateOfBirth.safeParse(input.dateOfBirth)
+      if (!date.success) throw new BadRequestException(date.error.issues[0].message)
+    }
+    if (await this.findByEmail(input.email)) {
+      throw new ConflictException('Email đã được sử dụng.')
+    }
+
+    const role = await this.findRoleByName(roleName)
+    if (!role) {
+      throw new ServiceUnavailableException('Tạm thời chưa thể tạo tài khoản.')
+    }
+
+    try {
+      await this.create({ ...input, roleId: role.id })
+    } catch (error) {
+      if (error instanceof QueryFailedError && error.driverError?.code === 'ER_DUP_ENTRY') {
+        throw new ConflictException('Email hoặc số căn cước đã được sử dụng.')
+      }
+      throw error
+    }
+
+    return { message: 'Tạo tài khoản thành công.' }
   }
 
   async onModuleInit() {

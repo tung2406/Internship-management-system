@@ -631,7 +631,10 @@ test('Only HR can create internship programs, using the current role', async () 
   const create = token => fetch(`${baseUrl}/api/internship-programs`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
-    body: JSON.stringify({ name: 'Thực tập', code: 'TT', departmentId: 1, studentCapacity: 5 }),
+    body: JSON.stringify({
+      name: 'Thực tập', code: 'TT', departmentId: 1, studentCapacity: 5,
+      startDate: '2099-03-01', endDate: '2099-06-01', status: 'NHAP',
+    }),
   })
   assert.equal((await create()).status, 401)
   const { accessToken } = await (await login({ email, password })).json()

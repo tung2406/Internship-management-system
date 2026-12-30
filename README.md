@@ -99,7 +99,8 @@ npm run dev:frontend
 | `POST /api/auth/logout` | Thu hồi phiên hiện tại và xóa cookie Refresh Token. |
 | `GET /api/auth/me` | Trả về thông tin `user` hiện tại của tài khoản đã đăng nhập. |
 | `GET /api/departments` | Cả bốn vai trò đã đăng nhập được xem danh sách phòng ban. |
-| `POST /api/departments`, `PATCH /api/departments/:id`, `DELETE /api/departments/:id` | Chỉ `QUAN_TRI` được thêm, sửa, xóa phòng ban. |
+| `POST /api/departments`, `PATCH /api/departments/:id`, `DELETE /api/departments/:id` | `QUAN_TRI` và `HR` được thêm, sửa, xóa phòng ban. |
+| `POST /api/accounts` | Chỉ `QUAN_TRI` được tạo tài khoản `HR`, `MENTOR` hoặc `THUC_TAP_SINH`. |
 | [`GET /api/health`](http://localhost:3000/api/health) | HTTP 200 nếu API đang chạy |
 | [`GET /api/health/db`](http://localhost:3000/api/health/db) | HTTP 200 nếu kết nối MySQL thành công, HTTP 503 nếu không kết nối được |
 
@@ -132,6 +133,23 @@ Họ tên phải có nội dung và dài tối đa 150 ký tự sau khi bỏ kho
 | 503 | Thiếu vai trò `THUC_TAP_SINH` trong bảng `vai_tro`. Kiểm tra migration `SeedDefaultRoles`. |
 
 Backend tự gán vai trò `THUC_TAP_SINH` và chỉ ghi vào `tai_khoan`. Bảng `thuc_tap_sinh` cần mã sinh viên, trường và ngành nên chưa tạo bản ghi ở bước đăng ký.
+
+### Admin tạo tài khoản
+
+Admin đã đăng nhập gọi `POST /api/accounts` với Access Token dạng Bearer. Các trường bắt buộc gồm `email`, `password`, `fullName` và `role`. Admin chỉ được chọn `HR`, `MENTOR` hoặc `THUC_TAP_SINH`. Backend không cho phép chỉ định vai trò `QUAN_TRI` qua API này.
+
+Admin có thể bỏ qua `phoneNumber`, `dateOfBirth`, `gender` và `identityNumber` khi tạo tài khoản. Các trường được gửi lên, bao gồm mật khẩu mới, phải tuân theo quy tắc đăng ký ở trên.
+
+```json
+{
+  "email": "mentor@example.test",
+  "password": "mat-khau-mau-cho-mentor",
+  "fullName": "Nguyễn Văn An",
+  "role": "MENTOR"
+}
+```
+
+API trả HTTP 201 với `{"message":"Tạo tài khoản thành công."}`. Trả HTTP 401 nếu chưa đăng nhập, 403 nếu người dùng không phải admin, 400 nếu dữ liệu hoặc vai trò không hợp lệ, 409 nếu email/CCCD đã được sử dụng và 503 nếu vai trò chưa được khởi tạo. API tạo bản ghi trong `tai_khoan`; hồ sơ chi tiết ở bảng `thuc_tap_sinh` hoặc `mentor` cần thông tin bổ sung nên chưa được tạo tại đây.
 
 ### Khôi phục mật khẩu
 
@@ -243,7 +261,7 @@ export class ReportsController {
 
 - API chỉ cần đăng nhập dùng `@UseGuards(JwtAuthGuard)`. `@CurrentUser()` trả về `accountNo`, `email`, `role` và `exp`.
 - Khi giới hạn quyền, đặt `JwtAuthGuard` trước `RolesGuard`. Người dùng cần có một trong các vai trò ghi trong `@Roles(...)`. Kể cả `QUAN_TRI` cũng cần được liệt kê nếu được phép truy cập.
-- `@Roles` ở phương thức thay thế danh sách trên controller. [DepartmentsController](backend/src/features/departments/departments.controller.ts) đặt quyền mặc định cho `QUAN_TRI` và mở quyền đọc cho cả bốn vai trò.
+- `@Roles` ở phương thức thay thế danh sách trên controller. [DepartmentsController](backend/src/features/departments/departments.controller.ts) đặt quyền mặc định cho `QUAN_TRI` và `HR`, đồng thời mở quyền đọc cho cả bốn vai trò.
 - [InternshipProgramsController](backend/src/features/internship-programs/internship-programs.controller.ts) chỉ cho phép tài khoản `HR` tạo chương trình thực tập. API trả 401 khi thiếu xác thực và 403 khi sai vai trò.
 
 ## 4. Kiểm thử và build
@@ -343,7 +361,7 @@ backend/
       migrations/          Các migration
     health/               Module kiểm tra trạng thái API và MySQL
     features/
-      accounts/           Entity tài khoản, vai trò và AccountsService dùng chung
+      accounts/           Entity, AccountsService và API admin tạo tài khoản
       auth/               Đăng ký, đăng nhập, phiên, JWT, Guard và Decorator dùng chung
       departments/        Quản lý phòng ban và ví dụ phân quyền theo vai trò
     shared/               Hàm băm và kiểm tra mật khẩu bằng bcrypt

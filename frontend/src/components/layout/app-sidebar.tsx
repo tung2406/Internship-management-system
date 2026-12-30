@@ -230,6 +230,37 @@ const COLLAPSED_ICON_ZOOM_CLASS =
 const MENU_BUTTON_HEIGHT_CLASS =
   'h-11 group-data-[collapsible=icon]:size-11! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0!'
 
+// Persist last pill position across route layouts so navigating between /dashboard, /hr/*, /admin/*, /departments still glides smoothly
+const SIDEBAR_PILL_KEY = 'edunera-sidebar-pill'
+
+type SidebarPillSnapshot = {
+  role: DashboardRole | null
+  index: number
+  top: number
+  height: number
+}
+
+function readLastSidebarPill(): SidebarPillSnapshot | null {
+  try {
+    const raw = window.sessionStorage.getItem(SIDEBAR_PILL_KEY)
+    return raw ? (JSON.parse(raw) as SidebarPillSnapshot) : null
+  } catch {
+    return null
+  }
+}
+
+function writeLastSidebarPill(snapshot: SidebarPillSnapshot | null) {
+  try {
+    if (!snapshot) {
+      window.sessionStorage.removeItem(SIDEBAR_PILL_KEY)
+    } else {
+      window.sessionStorage.setItem(SIDEBAR_PILL_KEY, JSON.stringify(snapshot))
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function AppSidebar() {
   const { collapsible, variant } = useLayout()
   const { state: sidebarState } = useSidebar()
@@ -245,26 +276,15 @@ export function AppSidebar() {
     setEffectsPrefs(setUiEffectsPrefs(patch))
   }
 
-  const matchedIndex = navItems.findIndex(item => item.to === pathname)
-  const [manualActive, setManualActive] = useState<{
-    pathname: string
-    role: DashboardRole | null
-    index: number
-  } | null>(null)
-
-  const activeIndex =
-    manualActive &&
-    manualActive.pathname === pathname &&
-    manualActive.role === role
-      ? manualActive.index
-      : matchedIndex
-  const setActiveIndex = (index: number) =>
-    setManualActive({ pathname, role, index })
+  const activeIndex = navItems.findIndex(item => item.to === pathname)
 
   const menuRef = useRef<HTMLUListElement | null>(null)
   const itemRefs = useRef<(HTMLLIElement | null)[]>([])
   const pillRef = useRef<HTMLDivElement | null>(null)
   const prevIndexRef = useRef<number | null>(null)
+  const prevTopRef = useRef<number | null>(null)
+  const hasHydratedPillRef = useRef(false)
+  const isAnimatingRef = useRef(false)
   const prevRoleRef = useRef(role)
 
   // Play sidebar & header stagger-in only once per page reload, never on route switches
@@ -309,13 +329,25 @@ export function AppSidebar() {
     const menu = menuRef.current
     if (!pill || !menu) return
 
+    if (!hasHydratedPillRef.current) {
+      hasHydratedPillRef.current = true
+      const saved = readLastSidebarPill()
+      if (saved && saved.role === role) {
+        prevIndexRef.current = saved.index
+        prevTopRef.current = saved.top
+      }
+    }
+
     if (prevRoleRef.current !== role) {
       prevRoleRef.current = role
       prevIndexRef.current = null
+      prevTopRef.current = null
     }
 
     if (activeIndex < 0) {
       prevIndexRef.current = null
+      prevTopRef.current = null
+      writeLastSidebarPill(null)
       pill.style.opacity = '0'
       return
     }
@@ -327,7 +359,19 @@ export function AppSidebar() {
     const toTop = toEl.offsetTop
     const itemH = toEl.offsetHeight
     const prevIndex = prevIndexRef.current
+    const prevTop =
+      prevIndex !== null && prevIndex >= 0
+        ? (itemRefs.current[prevIndex]?.offsetTop ?? prevTopRef.current)
+        : null
+
     prevIndexRef.current = activeIndex
+    prevTopRef.current = toTop
+
+    // Defer persisting the new position so React StrictMode's double-mount in dev
+    // does not overwrite the previous index before the real glide animation starts.
+    const commitTimer = window.setTimeout(() => {
+      writeLastSidebarPill({ role, index: activeIndex, top: toTop, height: itemH })
+    }, 0)
 
     const prefersReducedMotion = window.matchMedia(
       '(prefers-reduced-motion: reduce)'
@@ -337,17 +381,20 @@ export function AppSidebar() {
     if (
       prevIndex === null ||
       prevIndex < 0 ||
+      prevTop === null ||
       prevIndex === activeIndex ||
-      prefersReducedMotion ||
-      !itemRefs.current[prevIndex]
+      prefersReducedMotion
     ) {
+      isAnimatingRef.current = false
       pill.style.top = `${toTop}px`
       pill.style.height = `${itemH}px`
-      return
+      return () => {
+        window.clearTimeout(commitTimer)
+        hasHydratedPillRef.current = false
+      }
     }
 
-    const fromEl = itemRefs.current[prevIndex]!
-    const fromTop = fromEl.offsetTop
+    const fromTop = prevTop
     const distance = Math.abs(toTop - fromTop)
     const steps = Math.abs(activeIndex - prevIndex)
     const goingDown = activeIndex > prevIndex
@@ -393,18 +440,23 @@ export function AppSidebar() {
           { top: `${toTop}px`, height: `${itemH}px`, offset: 1 },
         ]
 
+    isAnimatingRef.current = true
     const animation = pill.animate(keyframes, {
       duration,
       fill: 'forwards',
     })
 
     animation.onfinish = () => {
+      isAnimatingRef.current = false
       pill.style.top = `${toTop}px`
       pill.style.height = `${itemH}px`
       animation.cancel()
     }
 
     return () => {
+      window.clearTimeout(commitTimer)
+      hasHydratedPillRef.current = false
+      isAnimatingRef.current = false
       animation.cancel()
     }
   }, [activeIndex, role])
@@ -417,6 +469,7 @@ export function AppSidebar() {
     if (!pill || !menu) return
 
     const syncPill = () => {
+      if (isAnimatingRef.current) return
       if (activeIndex < 0) {
         pill.style.opacity = '0'
         return
@@ -554,12 +607,7 @@ export function AppSidebar() {
                           'font-medium text-brand-strong data-[active=true]:text-brand-strong'
                       )}
                     >
-                      <Link
-                        to={item.to as '/dashboard'}
-                        onClick={() => setActiveIndex(idx)}
-                      >
-                        {content}
-                      </Link>
+                      <Link to={item.to as '/dashboard'}>{content}</Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 </Fragment>

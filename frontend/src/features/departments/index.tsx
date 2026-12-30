@@ -26,7 +26,8 @@ import { DepartmentsTable } from './components/departments-table'
 
 export function DepartmentsPage() {
   const client = useQueryClient()
-  const canManage = useDashboardRole() === 'admin'
+  const role = useDashboardRole()
+  const canManage = role === 'admin' || role === 'hr'
   const [keyword, setKeyword] = useState('')
   const [q, setQ] = useState('')
   const [pagination, setPagination] = useState<PaginationState>({

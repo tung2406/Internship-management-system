@@ -1,5 +1,7 @@
 import { Transform } from 'class-transformer'
-import { IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator'
+import { IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min, Validate } from 'class-validator'
+import { InternshipProgramStatus } from '../entities/internship-program.entity'
+import { ProgramEndDateValidator, ProgramStartDateValidator } from '../validators/program-dates.validator'
 
 const trimText = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value
@@ -26,6 +28,17 @@ export class CreateInternshipProgramDto {
   @Min(1)
   @Max(4294967295)
   studentCapacity!: number
+
+  @Validate(ProgramStartDateValidator)
+  startDate!: string
+
+  @Validate(ProgramEndDateValidator)
+  endDate!: string
+
+  @IsIn([InternshipProgramStatus.Draft, InternshipProgramStatus.Receiving], {
+    message: 'Khi tạo chỉ được chọn Nháp (NHAP) hoặc Tiếp nhận (TIEP_NHAN).',
+  })
+  status!: InternshipProgramStatus.Draft | InternshipProgramStatus.Receiving
 
   @Transform(trimText)
   @IsOptional()
