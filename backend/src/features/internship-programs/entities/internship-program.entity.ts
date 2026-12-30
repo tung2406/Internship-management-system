@@ -2,7 +2,8 @@ import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm'
 
 export enum InternshipProgramStatus {
   Draft = 'NHAP',
-  Open = 'DANG_MO',
+  Receiving = 'TIEP_NHAN',
+  Started = 'BAT_DAU',
   Ended = 'DA_KET_THUC',
 }
 
@@ -29,9 +30,9 @@ export class InternshipProgram {
   @Column({ name: 'trang_thai', length: 20, default: InternshipProgramStatus.Draft })
   status!: InternshipProgramStatus
 
-  @Column({ name: 'ngay_bat_dau', type: 'date', nullable: true })
-  startDate!: string | null
+  @Column({ name: 'ngay_bat_dau', type: 'date' })
+  startDate!: string
 
-  @Column({ name: 'ngay_ket_thuc', type: 'date', nullable: true })
-  endDate!: string | null
+  @Column({ name: 'ngay_ket_thuc', type: 'date' })
+  endDate!: string
 }

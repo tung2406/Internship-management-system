@@ -855,16 +855,16 @@ test('A session must belong to the account, exist, be unexpired and not be revok
   assert.equal((await request('auth/me', accessToken)).status, 401)
 })
 
-test('All four roles can list departments but only a current QUAN_TRI can change them', async () => {
+test('All four roles can list departments and current QUAN_TRI or HR can change them', async () => {
   currentAccount.role = { name: 'QUAN_TRI' }
   const { accessToken } = await (await login({ email, password })).json()
   const input = { code: 'IT', name: 'IT' }
   for (const name of ['QUAN_TRI', 'HR', 'MENTOR', 'THUC_TAP_SINH']) {
     currentAccount.role = { name }
-    const admin = name === 'QUAN_TRI'
+    const canManage = name === 'QUAN_TRI' || name === 'HR'
     assert.equal((await request('departments', accessToken)).status, 200)
-    assert.equal((await request('departments', accessToken, 'POST', input)).status, admin ? 201 : 403)
-    assert.equal((await request('departments/1', accessToken, 'PATCH', input)).status, admin ? 200 : 403)
-    assert.equal((await request('departments/1', accessToken, 'DELETE')).status, admin ? 204 : 403)
+    assert.equal((await request('departments', accessToken, 'POST', input)).status, canManage ? 201 : 403)
+    assert.equal((await request('departments/1', accessToken, 'PATCH', input)).status, canManage ? 200 : 403)
+    assert.equal((await request('departments/1', accessToken, 'DELETE')).status, canManage ? 204 : 403)
   }
 })
