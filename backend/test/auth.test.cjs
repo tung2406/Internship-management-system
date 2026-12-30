@@ -550,11 +550,15 @@ test('Login limits apply across IPs for one email and across emails for one IP',
   assert.equal(limiter.consume('192.0.2.8', 'other@example.test'), 0)
 })
 
-test('GET /api/auth/me returns only the current user and rechecks the account on each request', async () => {
+test('GET /api/auth/me returns only the current user and rechecks the account on each request', async context => {
   const { accessToken, user } = await (await login({ email, password })).json()
-  const response = await request('auth/me', accessToken)
+  const lookup = context.mock.method(accounts, 'findSessionWithAccount')
+  currentAccount.identityNumber = '012345678901'
+  const response = await request('auth/me?accountNo=8', accessToken)
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('cache-control'), 'no-store')
+  assert.equal(response.headers.get('set-cookie'), null)
+  assert.equal(lookup.mock.calls[0].arguments[0], account.id)
   assert.deepEqual(await response.json(), user)
 
   currentAccount.email = 'updated@example.test'
@@ -585,6 +589,7 @@ test('Protected routes reject invalid headers and tokens before querying session
     { Authorization: 'Bearer' },
     { Authorization: `Bearer ${valid} extra` },
   ]) {
+    assert.equal((await fetch(`${baseUrl}/api/auth/me`, { headers })).status, 401)
     assert.equal((await fetch(`${baseUrl}/api/departments`, { headers })).status, 401)
   }
   for (const token of [

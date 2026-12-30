@@ -188,6 +188,49 @@ test('A stale tab never sends logout or removes another session on 401 or refres
   assert.deepEqual(redirects, ['/sign-in', '/sign-in'])
 })
 
+test('Startup restores the current email and role from /auth/me with the saved token', async () => {
+  auth().setAccessToken(renewed, false)
+  const current = { ...user, email: 'mentor@example.test', role: ['MENTOR'] }
+  respond = async config => {
+    assert.equal(config.method, 'get')
+    assert.equal(config.url, '/auth/me')
+    assert.equal(config.headers.Authorization, `Bearer ${renewed}`)
+    return { data: current }
+  }
+  assert.equal(await api.restoreSession(), true)
+  assert.deepEqual(auth().user, current)
+  assert.equal(auth().accessToken, renewed)
+  assert.equal(auth().rememberMe, false)
+})
+
+test('Startup discards a rejected session and keeps it on a temporary /auth/me failure', async t => {
+  globalThis.window = { location: { replace: () => {} } }
+  t.after(() => {
+    delete globalThis.window
+  })
+  for (const status of [401, 403, 503]) {
+    auth().setAccessToken(renewed)
+    respond = async config => {
+      assert.equal(config.url, '/auth/me')
+      reject(config, status)
+    }
+    assert.equal(await api.restoreSession(), status !== 503)
+    assert.equal(auth().accessToken, status === 503 ? renewed : '')
+    assert.equal(auth().user, null)
+  }
+})
+
+test('A late /auth/me response cannot restore a signed-out user', async () => {
+  auth().setAccessToken(renewed)
+  respond = async () => {
+    auth().reset()
+    return { data: user }
+  }
+  assert.equal(await api.restoreSession(), true)
+  assert.equal(auth().user, null)
+  assert.equal(auth().accessToken, '')
+})
+
 test('Startup keeps the saved session on network and server failures and can retry', async () => {
   auth().setAccessToken(expired, true)
   for (const status of [undefined, 503]) {

@@ -180,6 +180,8 @@ Gửi `Authorization: Bearer <accessToken>` khi gọi API được bảo vệ. �
 curl -H "Authorization: Bearer <accessToken>" http://localhost:3000/api/auth/me
 ```
 
+`GET /api/auth/me` chỉ trả về `{ accountNo, email, role, exp }` của tài khoản trong phiên, cùng cấu trúc với trường `user` khi đăng nhập. Khi tải lại trang với Access Token còn hạn, frontend gọi API này để cập nhật email và vai trò trong Auth Store trước khi hiển thị Dashboard. Nếu Access Token đã hết hạn, frontend lấy `user` từ phản hồi của `POST /api/auth/refresh-token`.
+
 Mỗi lần đăng nhập tạo một phiên riêng có thời hạn theo `JWT_REFRESH_EXPIRES_IN`. Với mỗi yêu cầu, `JwtStrategy` kiểm tra chữ ký HS256, thời hạn, loại token và phiên thuộc đúng tài khoản. Guard dùng vai trò hiện tại trong MySQL nên việc khóa tài khoản hoặc đổi quyền có hiệu lực từ yêu cầu tiếp theo.
 
 | HTTP | Cách xử lý trên frontend |

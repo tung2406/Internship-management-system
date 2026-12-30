@@ -3,6 +3,7 @@ import { JwtService, TokenExpiredError } from '@nestjs/jwt'
 import { InjectRepository } from '@nestjs/typeorm'
 import { isUUID } from 'class-validator'
 import { Repository } from 'typeorm'
+import { AccountsService } from '../accounts/accounts.service'
 import { AuthUser, getActiveRole } from './auth-user'
 import { LoginSession } from './entities/login-session.entity'
 import { JwtConfig } from './jwt.config'
@@ -35,6 +36,7 @@ export class JwtStrategy {
   constructor(
     private readonly jwt: JwtService,
     private readonly config: JwtConfig,
+    private readonly accounts: AccountsService,
     @InjectRepository(LoginSession) private readonly sessions: Repository<LoginSession>,
   ) {}
 
@@ -67,16 +69,11 @@ export class JwtStrategy {
   }
 
   async getSessionAccount(payload: TokenPayload, sessions = this.sessions) {
-    const session = await sessions.findOne({
-      where: { id: payload.sid, accountId: Number(payload.sub) },
-      select: {
-        id: true,
-        expiresAt: true,
-        revokedAt: true,
-        account: { id: true, email: true, status: true, role: { name: true } },
-      },
-      relations: { account: { role: true } },
-    })
+    const session = await this.accounts.findSessionWithAccount(
+      Number(payload.sub),
+      payload.sid,
+      sessions,
+    )
     if (!session?.account || session.revokedAt || session.expiresAt.getTime() <= Date.now()) {
       throw new UnauthorizedException('Phiên đăng nhập không còn hiệu lực.')
     }

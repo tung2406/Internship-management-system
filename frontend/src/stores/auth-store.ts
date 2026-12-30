@@ -1,16 +1,12 @@
 import { create } from 'zustand'
-import {
-  getDashboardRole,
-  readSessionUser,
-  sameSession,
-} from '@/lib/auth-session'
+import { getDashboardRole, sameSession } from '@/lib/auth-session'
 import { getCookie, setCookie, removeCookie } from '@/lib/cookies'
 
 const ACCESS_TOKEN = 'thisisjustarandomstring'
 
-interface AuthUser {
+export interface AuthUser {
   accountNo: string
-  email?: string
+  email: string
   role: string[]
   exp: number
 }
@@ -34,11 +30,9 @@ function getInitialSession() {
     const saved = JSON.parse(decodeURIComponent(cookieState))
     const accessToken = typeof saved === 'string' ? saved : saved?.accessToken
     if (typeof accessToken === 'string' && accessToken) {
-      // An expired access token can be renewed before the router starts.
       return {
         accessToken,
         rememberMe: saved.rememberMe === true,
-        user: readSessionUser(accessToken),
       }
     }
   } catch {
@@ -64,7 +58,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
 
   return {
     auth: {
-      user: session?.user ?? null,
+      user: null,
       setUser: user => set(state => ({ auth: { ...state.auth, user } })),
       accessToken: session?.accessToken ?? '',
       rememberMe: session?.rememberMe ?? false,

@@ -1,6 +1,6 @@
 import axios, { type InternalAxiosRequestConfig } from 'axios'
-import { useAuthStore } from '@/stores/auth-store'
-import { sameSession } from './auth-session'
+import { type AuthUser, useAuthStore } from '@/stores/auth-store'
+import { readSessionUser, sameSession } from './auth-session'
 
 const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api'
 // Public auth requests and session changes must never trigger the retry interceptor.
@@ -51,12 +51,7 @@ export interface LoginPayload {
 
 export interface LoginResponse {
   accessToken: string
-  user: {
-    accountNo: string
-    email: string
-    role: string[]
-    exp: number
-  }
+  user: AuthUser
 }
 
 export async function loginApi(payload: LoginPayload): Promise<LoginResponse> {
@@ -80,7 +75,7 @@ function requireLogin() {
   window.location.replace('/sign-in')
 }
 
-function refreshRejected(error: unknown) {
+function sessionRejected(error: unknown) {
   const status = axios.isAxiosError(error) ? error.response?.status : undefined
   return status === 401 || status === 403
 }
@@ -119,15 +114,24 @@ function refreshTokenApi() {
 
 export async function restoreSession() {
   const auth = useAuthStore.getState().auth
-  if (auth.accessToken && !auth.user) {
-    try {
+  if (!auth.accessToken) return true
+
+  try {
+    if (readSessionUser(auth.accessToken)) {
+      const { data } = await apiClient.get<AuthUser>('/auth/me', {
+        timeout: 10000,
+      })
+      if (useAuthStore.getState().auth.accessToken === auth.accessToken) {
+        auth.setUser(data)
+      }
+    } else {
       await refreshTokenApi()
-    } catch (error) {
-      if (useAuthStore.getState().auth.accessToken !== auth.accessToken)
-        return true
-      if (!refreshRejected(error)) return false
-      auth.reset()
     }
+  } catch (error) {
+    if (useAuthStore.getState().auth.accessToken !== auth.accessToken)
+      return true
+    if (!sessionRejected(error)) return false
+    auth.reset()
   }
   return true
 }
@@ -165,7 +169,7 @@ apiClient.interceptors.response.use(
         await refreshTokenApi()
       } catch (refreshError) {
         if (
-          refreshRejected(refreshError) &&
+          sessionRejected(refreshError) &&
           useAuthStore.getState().auth.accessToken === originalToken
         ) {
           requireLogin()
