@@ -7,8 +7,11 @@ const { InternshipProgramsService } = require('../dist/features/internship-progr
 const { CreateInternshipProgramDto } = require('../dist/features/internship-programs/dto/create-internship-program.dto.js')
 const { AddProgramCapacity1798615000000 } = require('../dist/database/migrations/1798615000000-AddProgramCapacity.js')
 
-const input = { code: 'WEB01', departmentId: 1, name: 'Thực tập Web', studentCapacity: 30 }
-const expected = { ...input, description: null, status: 'DANG_MO', startDate: null, endDate: null }
+const input = {
+  code: 'WEB01', departmentId: 1, name: 'Thực tập Web', studentCapacity: 30,
+  startDate: '2099-03-01', endDate: '2099-06-01', status: 'TIEP_NHAN',
+}
+const expected = { ...input, description: null }
 
 function setup(context) {
   const programs = {
@@ -20,12 +23,15 @@ function setup(context) {
   return { service: new InternshipProgramsService(programs, departments), programs, departments }
 }
 
-test('create saves an open program without dates using the selected department', async context => {
+test('create saves the selected status and dates using the selected department', async context => {
   const { service, programs, departments } = setup(context)
   assert.deepEqual(await service.create(input), { id: 1, ...expected })
   assert.deepEqual(departments.existsBy.mock.calls[0].arguments, [{ id: 1 }])
   assert.deepEqual(programs.existsBy.mock.calls[0].arguments, [{ code: 'WEB01' }])
   assert.deepEqual(programs.create.mock.calls[0].arguments, [expected])
+  assert.deepEqual(await service.create({ ...input, status: 'NHAP' }), {
+    id: 1, ...expected, status: 'NHAP',
+  })
 })
 
 test('create preserves descriptions and stores missing, empty or null descriptions as null', async context => {
