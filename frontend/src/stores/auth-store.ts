@@ -1,11 +1,12 @@
 import { create } from 'zustand'
+import { getDashboardRole, readSessionUser } from '@/lib/auth-session'
 import { getCookie, setCookie, removeCookie } from '@/lib/cookies'
 
 const ACCESS_TOKEN = 'thisisjustarandomstring'
 
 interface AuthUser {
   accountNo: string
-  email: string
+  email?: string
   role: string[]
   exp: number
 }
@@ -21,48 +22,48 @@ interface AuthState {
   }
 }
 
-function getInitialToken(): string {
+function getInitialSession() {
   const cookieState = getCookie(ACCESS_TOKEN)
-  if (!cookieState) return ''
+  if (!cookieState) return null
   try {
-    const parsed: unknown = JSON.parse(cookieState)
-    return typeof parsed === 'string' ? parsed : ''
+    const accessToken: unknown = JSON.parse(cookieState)
+    if (typeof accessToken === 'string') {
+      const user = readSessionUser(accessToken)
+      if (user) return { accessToken, user }
+    }
   } catch {
-    removeCookie(ACCESS_TOKEN)
-    return ''
+    // Discard malformed cookies as well as expired sessions.
   }
+  removeCookie(ACCESS_TOKEN)
+  return null
 }
 
 export const useAuthStore = create<AuthState>()(set => {
-  const initToken = getInitialToken()
+  const session = getInitialSession()
+  const reset = () => {
+    removeCookie(ACCESS_TOKEN)
+    set(state => ({ auth: { ...state.auth, user: null, accessToken: '' } }))
+  }
+
   return {
     auth: {
-      user: null,
-      setUser: user =>
-        set(state => ({ ...state, auth: { ...state.auth, user } })),
-      accessToken: initToken,
-      setAccessToken: (accessToken, remember = true) =>
-        set(state => {
-          setCookie(
-            ACCESS_TOKEN,
-            JSON.stringify(accessToken),
-            remember ? undefined : null
-          )
-          return { ...state, auth: { ...state.auth, accessToken } }
-        }),
-      resetAccessToken: () =>
-        set(state => {
-          removeCookie(ACCESS_TOKEN)
-          return { ...state, auth: { ...state.auth, accessToken: '' } }
-        }),
-      reset: () =>
-        set(state => {
-          removeCookie(ACCESS_TOKEN)
-          return {
-            ...state,
-            auth: { ...state.auth, user: null, accessToken: '' },
-          }
-        }),
+      user: session?.user ?? null,
+      setUser: user => set(state => ({ auth: { ...state.auth, user } })),
+      accessToken: session?.accessToken ?? '',
+      setAccessToken: (accessToken, remember = true) => {
+        setCookie(
+          ACCESS_TOKEN,
+          JSON.stringify(accessToken),
+          remember ? undefined : null
+        )
+        set(state => ({ auth: { ...state.auth, user: null, accessToken } }))
+      },
+      resetAccessToken: reset,
+      reset,
     },
   }
 })
+
+export function useDashboardRole() {
+  return useAuthStore(({ auth }) => getDashboardRole(auth.user?.role))
+}

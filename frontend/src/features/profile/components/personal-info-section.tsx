@@ -23,10 +23,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { Textarea } from '@/components/ui/textarea'
-import {
-  usePreviewRoleStore,
-  type DashboardRole,
-} from '@/stores/preview-role-store'
+import type { DashboardRole } from '@/lib/auth-session'
+import { useDashboardRole } from '@/stores/auth-store'
 
 const ROLE_META: Record<
   DashboardRole,
@@ -80,8 +78,8 @@ function maskCccd(value: string): string {
 }
 
 export function PersonalInfoSection() {
-  const role = usePreviewRoleStore(s => s.role)
-  const roleMeta = ROLE_META[role]
+  const role = useDashboardRole()
+  const roleMeta = role ? ROLE_META[role] : null
   const isIntern = role === 'intern'
 
   const [fullName, setFullName] = useState(INITIAL_PROFILE.fullName)
@@ -161,7 +159,7 @@ export function PersonalInfoSection() {
                   variant='outline'
                   className='border-brand/30 bg-brand/10 text-brand-strong dark:border-brand/40 dark:bg-brand/20'
                 >
-                  {roleMeta.label}
+                  {roleMeta?.label ?? 'Chưa xác định vai trò'}
                 </Badge>
               </div>
               <p className='text-xs text-muted-foreground'>
@@ -270,7 +268,7 @@ export function PersonalInfoSection() {
                 </div>
               )}
 
-              {roleMeta.fieldLabel && (
+              {roleMeta?.fieldLabel && (
                 <div className='space-y-2 sm:col-span-2'>
                   <Label htmlFor='profile-role-field'>
                     {roleMeta.fieldLabel}
