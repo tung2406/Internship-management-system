@@ -1,0 +1,104 @@
+const assert = require('node:assert/strict')
+const { afterEach, beforeEach, test } = require('node:test')
+const { Module, UnauthorizedException, ValidationPipe } = require('@nestjs/common')
+const { NestFactory } = require('@nestjs/core')
+const { AccountsController } = require('../dist/features/accounts/accounts.controller.js')
+const { AccountsService } = require('../dist/features/accounts/accounts.service.js')
+const { JwtStrategy } = require('../dist/features/auth/jwt.strategy.js')
+
+const created = []
+const accounts = {
+  async createForRole(input, role) {
+    created.push({ input, role })
+    return { message: 'Tạo tài khoản thành công.' }
+  },
+}
+const strategy = {
+  async validate(token) {
+    if (token === 'invalid') throw new UnauthorizedException()
+    return {
+      accountNo: token === 'admin' ? '1' : '2',
+      email: `${token}@example.test`,
+      role: [token === 'admin' ? 'QUAN_TRI' : 'HR'],
+      exp: 2_000_000_000,
+    }
+  },
+}
+
+class AccountsApiTestModule {}
+Module({
+  controllers: [AccountsController],
+  providers: [
+    { provide: AccountsService, useValue: accounts },
+    { provide: JwtStrategy, useValue: strategy },
+  ],
+})(AccountsApiTestModule)
+
+let app
+let baseUrl
+
+beforeEach(async () => {
+  created.length = 0
+  app = await NestFactory.create(AccountsApiTestModule, { logger: false })
+  app.setGlobalPrefix('api')
+  app.useGlobalPipes(new ValidationPipe({
+    transform: true,
+    whitelist: true,
+    forbidNonWhitelisted: true,
+  }))
+  await app.listen(0, '127.0.0.1')
+  baseUrl = await app.getUrl()
+})
+
+afterEach(async () => {
+  await app?.close()
+})
+
+function createAccount(token, body) {
+  return fetch(`${baseUrl}/api/accounts`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(body),
+  })
+}
+
+test('POST /api/accounts allows an authenticated admin to create each supported role', async () => {
+  for (const role of ['THUC_TAP_SINH', 'HR', 'MENTOR']) {
+    const response = await createAccount('admin', {
+      email: `${role.toLowerCase()}@example.test`,
+      password: 'test-password',
+      fullName: 'Account Example',
+      role,
+    })
+    assert.equal(response.status, 201)
+    assert.deepEqual(await response.json(), { message: 'Tạo tài khoản thành công.' })
+  }
+  assert.deepEqual(created.map(entry => entry.role), ['THUC_TAP_SINH', 'HR', 'MENTOR'])
+})
+
+test('POST /api/accounts rejects unauthenticated and non-admin callers', async () => {
+  const body = {
+    email: 'hr@example.test',
+    password: 'test-password',
+    fullName: 'HR Example',
+    role: 'HR',
+  }
+  assert.equal((await createAccount(null, body)).status, 401)
+  assert.equal((await createAccount('hr', body)).status, 403)
+  assert.equal(created.length, 0)
+})
+
+test('POST /api/accounts rejects admin-role assignment and unknown fields', async () => {
+  const body = {
+    email: 'admin@example.test',
+    password: 'test-password',
+    fullName: 'Account Example',
+    role: 'QUAN_TRI',
+  }
+  assert.equal((await createAccount('admin', body)).status, 400)
+  assert.equal((await createAccount('admin', { ...body, role: 'HR', roleId: 1 })).status, 400)
+  assert.equal(created.length, 0)
+})

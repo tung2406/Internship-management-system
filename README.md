@@ -100,6 +100,7 @@ npm run dev:frontend
 | `GET /api/auth/me` | Trả về thông tin `user` hiện tại của tài khoản đã đăng nhập. |
 | `GET /api/departments` | Cả bốn vai trò đã đăng nhập được xem danh sách phòng ban. |
 | `POST /api/departments`, `PATCH /api/departments/:id`, `DELETE /api/departments/:id` | Chỉ `QUAN_TRI` được thêm, sửa, xóa phòng ban. |
+| `POST /api/accounts` | Chỉ `QUAN_TRI` được tạo tài khoản `HR`, `MENTOR` hoặc `THUC_TAP_SINH`. |
 | [`GET /api/health`](http://localhost:3000/api/health) | HTTP 200 nếu API đang chạy |
 | [`GET /api/health/db`](http://localhost:3000/api/health/db) | HTTP 200 nếu kết nối MySQL thành công, HTTP 503 nếu không kết nối được |
 
@@ -125,6 +126,21 @@ Email và mật khẩu dùng cùng quy tắc với đăng nhập. Họ tên ph�
 | 503 | Thiếu vai trò `THUC_TAP_SINH` trong bảng `vai_tro`. Kiểm tra migration `SeedDefaultRoles`. |
 
 Backend tự gán vai trò `THUC_TAP_SINH` và chỉ ghi vào `tai_khoan`. Bảng `thuc_tap_sinh` cần mã sinh viên, trường và ngành nên chưa tạo bản ghi ở bước đăng ký.
+
+### Admin tạo tài khoản
+
+Admin đã đăng nhập gọi `POST /api/accounts` với Access Token dạng Bearer. Body dùng các trường chung như đăng ký thực tập sinh, đồng thời bắt buộc có `role` là `HR`, `MENTOR` hoặc `THUC_TAP_SINH`. Backend không cho phép chỉ định vai trò `QUAN_TRI` qua API này.
+
+```json
+{
+  "email": "mentor@example.test",
+  "password": "mat-khau-mau",
+  "fullName": "Nguyễn Văn An",
+  "role": "MENTOR"
+}
+```
+
+API trả HTTP 201 với `{"message":"Tạo tài khoản thành công."}`. Trả HTTP 401 nếu chưa đăng nhập, 403 nếu người dùng không phải admin, 400 nếu dữ liệu hoặc vai trò không hợp lệ, 409 nếu email/CCCD đã được sử dụng và 503 nếu vai trò chưa được khởi tạo. API tạo bản ghi trong `tai_khoan`; hồ sơ chi tiết ở bảng `thuc_tap_sinh` hoặc `mentor` cần thông tin bổ sung nên chưa được tạo tại đây.
 
 ### Khôi phục mật khẩu
 
@@ -314,7 +330,7 @@ backend/
       migrations/          Các migration
     health/               Module kiểm tra trạng thái API và MySQL
     features/
-      accounts/           Entity tài khoản, vai trò và AccountsService dùng chung
+      accounts/           Entity, AccountsService và API admin tạo tài khoản
       auth/               Đăng ký, đăng nhập, phiên, JWT, Guard và Decorator dùng chung
       departments/        Quản lý phòng ban và ví dụ phân quyền theo vai trò
     shared/               Hàm băm và kiểm tra mật khẩu bằng bcrypt

@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const { ConfigService } = require('@nestjs/config')
+const { QueryFailedError } = require('typeorm')
 const { AccountsService } = require('../dist/features/accounts/accounts.service.js')
 const { verifyPassword } = require('../dist/shared/password.js')
 
@@ -43,4 +44,73 @@ test('Initial admin never replaces an account that already uses ADMIN_EMAIL', as
   }
   const service = new AccountsService(accounts, roles, config)
   await assert.rejects(service.onModuleInit(), /ADMIN_EMAIL is already used/)
+})
+
+test('createForRole creates an account with the selected non-admin role and hashes its password', async context => {
+  let saved
+  const accounts = {
+    findOneBy: context.mock.fn(async () => null),
+    save: context.mock.fn(async input => {
+      saved = input
+      return { id: 8 }
+    }),
+    findOne: context.mock.fn(async () => ({ id: 8, ...saved })),
+  }
+  const roles = {
+    findOneBy: context.mock.fn(async ({ name }) => ({ id: 4, name })),
+  }
+  const service = new AccountsService(accounts, roles, config)
+
+  assert.deepEqual(await service.createForRole({
+    email: 'hr@example.test',
+    password: 'test-password',
+    fullName: 'HR Example',
+  }, 'HR'), { message: 'Tạo tài khoản thành công.' })
+  assert.equal(saved.roleId, 4)
+  assert.equal(saved.password, undefined)
+  assert.ok(await verifyPassword('test-password', saved.passwordHash))
+})
+
+test('createForRole rejects duplicate emails before looking up or creating the role account', async context => {
+  const accounts = {
+    findOneBy: context.mock.fn(async () => ({ id: 3 })),
+    save: context.mock.fn(),
+  }
+  const roles = { findOneBy: context.mock.fn() }
+  const service = new AccountsService(accounts, roles, config)
+
+  await assert.rejects(service.createForRole({
+    email: 'used@example.test',
+    password: 'test-password',
+    fullName: 'Used Account',
+  }, 'MENTOR'), error => error.getStatus() === 409)
+  assert.equal(roles.findOneBy.mock.callCount(), 0)
+  assert.equal(accounts.save.mock.callCount(), 0)
+})
+
+test('createForRole translates concurrent unique-key conflicts without hiding other database errors', async context => {
+  const accounts = {
+    findOneBy: context.mock.fn(async () => null),
+    save: context.mock.fn(async () => {
+      throw new QueryFailedError('INSERT', [], Object.assign(new Error('duplicate'), {
+        code: 'ER_DUP_ENTRY',
+      }))
+    }),
+  }
+  const roles = { findOneBy: async ({ name }) => ({ id: 4, name }) }
+  const service = new AccountsService(accounts, roles, config)
+
+  await assert.rejects(service.createForRole({
+    email: 'new@example.test',
+    password: 'test-password',
+    fullName: 'New Account',
+  }, 'THUC_TAP_SINH'), error => error.getStatus() === 409)
+
+  const failure = new Error('Connection lost')
+  accounts.save.mock.mockImplementation(async () => { throw failure })
+  await assert.rejects(service.createForRole({
+    email: 'other@example.test',
+    password: 'test-password',
+    fullName: 'Other Account',
+  }, 'HR'), error => error === failure)
 })
