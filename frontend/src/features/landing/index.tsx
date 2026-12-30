@@ -195,8 +195,11 @@ export function LandingPage() {
               <Button variant='ghost' asChild>
                 <Link to='/sign-in'>Đăng nhập</Link>
               </Button>
-              <Button className='bg-brand-strong text-brand-foreground hover:bg-brand-strong-hover'>
-                Đăng ký
+              <Button
+                className='bg-brand-strong text-brand-foreground hover:bg-brand-strong-hover'
+                asChild
+              >
+                <Link to='/sign-up'>Đăng ký</Link>
               </Button>
             </div>
           </div>
