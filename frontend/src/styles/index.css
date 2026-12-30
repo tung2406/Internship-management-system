@@ -99,6 +99,14 @@ html[data-intro-playing='true'] .animate-stagger-in {
   opacity: 0;
 }
 
+/* Keep sidebar & header static when navigating between routes after initial page load */
+html[data-shell-animated='true'] [data-slot='sidebar'] .animate-stagger-in,
+html[data-shell-animated='true'] header .animate-stagger-in {
+  animation: none;
+  opacity: 1;
+  transform: none;
+}
+
 @keyframes btn-error-shake {
   0%,
   100% {

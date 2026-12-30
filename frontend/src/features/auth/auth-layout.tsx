@@ -16,6 +16,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
         <div className='flex w-full max-w-[420px] flex-col gap-6'>
           <Link
             to='/'
+            data-brand-logo
             aria-label='Về trang chủ Edunera'
             className='mx-auto flex items-center rounded-md focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none'
           >

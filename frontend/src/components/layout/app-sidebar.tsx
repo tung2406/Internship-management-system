@@ -260,6 +260,43 @@ export function AppSidebar() {
   const prevIndexRef = useRef<number | null>(null)
   const prevRoleRef = useRef(role)
 
+  // Play sidebar & header stagger-in only once per page reload, never on route switches
+  useEffect(() => {
+    const root = document.documentElement
+    if (root.getAttribute('data-shell-animated') === 'true') return
+
+    let timer: number | null = null
+    let observer: MutationObserver | null = null
+
+    const markAfterStagger = () => {
+      timer = window.setTimeout(() => {
+        root.setAttribute('data-shell-animated', 'true')
+      }, 950)
+    }
+
+    if (root.getAttribute('data-intro-playing') === 'true') {
+      observer = new MutationObserver(() => {
+        if (root.getAttribute('data-intro-playing') !== 'true') {
+          observer?.disconnect()
+          markAfterStagger()
+        }
+      })
+      observer.observe(root, {
+        attributes: true,
+        attributeFilter: ['data-intro-playing'],
+      })
+    } else {
+      markAfterStagger()
+    }
+
+    return () => {
+      observer?.disconnect()
+      if (timer !== null) window.clearTimeout(timer)
+      // Mark immediately on unmount (route change) so the next layout skips shell fade
+      root.setAttribute('data-shell-animated', 'true')
+    }
+  }, [])
+
   useEffect(() => {
     const pill = pillRef.current
     const menu = menuRef.current
