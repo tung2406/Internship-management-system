@@ -8,6 +8,27 @@ const { CreateDepartmentDto } = require('../dist/features/departments/dto/create
 const { ListDepartmentsDto } = require('../dist/features/departments/dto/list-departments.dto.js')
 const { DepartmentIdDto } = require('../dist/features/departments/dto/department-id.dto.js')
 const { UpdateDepartmentDto } = require('../dist/features/departments/dto/update-department.dto.js')
+const { Reflector } = require('@nestjs/core')
+const { DepartmentsController } = require('../dist/features/departments/departments.controller.js')
+const { RolesGuard } = require('../dist/features/auth/guards/roles.guard.js')
+
+test('department permissions allow admin and HR to manage, while other roles can only list', () => {
+  const guard = new RolesGuard(new Reflector())
+  for (const role of ['QUAN_TRI', 'HR', 'MENTOR', 'THUC_TAP_SINH']) {
+    for (const action of ['findAll', 'create', 'update', 'remove']) {
+      const context = {
+        getHandler: () => DepartmentsController.prototype[action],
+        getClass: () => DepartmentsController,
+        switchToHttp: () => ({ getRequest: () => ({ user: { role: [role] } }) }),
+      }
+      if (action === 'findAll' || role === 'QUAN_TRI' || role === 'HR') {
+        assert.equal(guard.canActivate(context), true)
+      } else {
+        assert.throws(() => guard.canActivate(context), error => error.getStatus() === 403)
+      }
+    }
+  }
+})
 
 const department = { id: 1, code: 'IT', name: 'Công nghệ thông tin', description: null }
 

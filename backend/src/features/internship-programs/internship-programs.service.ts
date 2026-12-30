@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm'
 import { QueryFailedError, Repository } from 'typeorm'
 import { Department } from '../departments/entities/department.entity'
 import { CreateInternshipProgramDto } from './dto/create-internship-program.dto'
-import { InternshipProgram, InternshipProgramStatus } from './entities/internship-program.entity'
+import { InternshipProgram } from './entities/internship-program.entity'
 
 @Injectable()
 export class InternshipProgramsService {
@@ -29,9 +29,9 @@ export class InternshipProgramsService {
         name: input.name,
         studentCapacity: input.studentCapacity,
         description: input.description || null,
-        status: InternshipProgramStatus.Open,
-        startDate: null,
-        endDate: null,
+        status: input.status,
+        startDate: input.startDate,
+        endDate: input.endDate,
       })
       return await this.programs.save(program)
     } catch (error) {

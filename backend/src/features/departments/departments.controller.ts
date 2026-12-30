@@ -20,7 +20,7 @@ import { UpdateDepartmentDto } from './dto/update-department.dto'
 
 @Controller('departments')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('QUAN_TRI')
+@Roles('QUAN_TRI', 'HR')
 export class DepartmentsController {
   constructor(private readonly departments: DepartmentsService) {}
 
