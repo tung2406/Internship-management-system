@@ -118,11 +118,7 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
                 <button
                   type='button'
                   disabled={isPending}
-                  onClick={() =>
-                    toast.info(
-                      'Vui lòng liên hệ quản trị viên để được cấp lại mật khẩu.'
-                    )
-                  }
+                  onClick={() => navigate({ href: '/forgot-password' })}
                   className='rounded-xs text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50'
                 >
                   Quên mật khẩu?
