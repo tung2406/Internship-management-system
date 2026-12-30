@@ -70,14 +70,14 @@ type SidebarNavItem = {
   id: string
   title: string
   icon: LucideIcon
-  to?: '/dashboard'
+  to?: '/admin/accounts'
   badge?: number
   group?: string
 }
 
 const ROLE_NAV_ITEMS: Record<DashboardRole, SidebarNavItem[]> = {
   intern: [
-    { id: 'dashboard', title: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
+    { id: 'dashboard', title: 'Dashboard', icon: LayoutDashboard },
     { id: 'schedule', title: 'Lịch thực tập', icon: CalendarDays },
     { id: 'tasks', title: 'Nhiệm vụ', icon: CheckSquare },
     { id: 'reports', title: 'Báo cáo tuần', icon: FileText },
@@ -86,7 +86,7 @@ const ROLE_NAV_ITEMS: Record<DashboardRole, SidebarNavItem[]> = {
     { id: 'contracts', title: 'Hồ sơ & Hợp đồng', icon: FileSignature },
   ],
   mentor: [
-    { id: 'dashboard', title: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
+    { id: 'dashboard', title: 'Dashboard', icon: LayoutDashboard },
     { id: 'interns', title: 'Thực tập sinh', icon: Users },
     { id: 'tasks', title: 'Nhiệm vụ', icon: CheckSquare },
     { id: 'reports', title: 'Báo cáo tuần', icon: FileText, badge: 5 },
@@ -96,7 +96,6 @@ const ROLE_NAV_ITEMS: Record<DashboardRole, SidebarNavItem[]> = {
     {
       id: 'dashboard',
       title: 'Dashboard',
-      to: '/dashboard',
       icon: LayoutDashboard,
       group: 'Tổng quan',
     },
@@ -154,13 +153,13 @@ const ROLE_NAV_ITEMS: Record<DashboardRole, SidebarNavItem[]> = {
     {
       id: 'dashboard',
       title: 'Dashboard',
-      to: '/dashboard',
       icon: LayoutDashboard,
       group: 'Tổng quan',
     },
     {
       id: 'accounts',
       title: 'Tài khoản người dùng',
+      to: '/admin/accounts',
       icon: Users,
       group: 'Quản trị hệ thống',
     },
@@ -205,7 +204,10 @@ export function AppSidebar() {
   const [signOutOpen, setSignOutOpen] = useDialogState()
   const [effectsPrefs, setEffectsPrefs] = useState(() => getUiEffectsPrefs())
   const pathname = useLocation({ select: location => location.pathname })
-  const role = usePreviewRoleStore(s => s.role)
+  const storeRole = usePreviewRoleStore(s => s.role)
+  const role: DashboardRole = pathname.startsWith('/admin/')
+    ? 'admin'
+    : storeRole
   const navItems = ROLE_NAV_ITEMS[role]
 
   const updateEffects = (patch: Partial<typeof effectsPrefs>) => {
