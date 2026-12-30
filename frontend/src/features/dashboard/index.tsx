@@ -1,20 +1,26 @@
+import { ForbiddenError } from '@/components/error-page'
 import { HeaderActions } from '@/components/header-actions'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import {
-  usePreviewRoleStore,
-  type DashboardRole,
-} from '@/stores/preview-role-store'
+import { useDashboardRole } from '@/stores/auth-store'
 import { AdminDashboard } from './components/admin-dashboard'
 import { HrDashboard } from './components/hr-dashboard'
 import { InternDashboard } from './components/intern-dashboard'
 import { MentorDashboard } from './components/mentor-dashboard'
 
+const dashboards = {
+  intern: InternDashboard,
+  mentor: MentorDashboard,
+  hr: HrDashboard,
+  admin: AdminDashboard,
+}
+
 export function DashboardPage() {
-  const { role, setRole } = usePreviewRoleStore()
+  const role = useDashboardRole()
+  if (!role) return <ForbiddenError />
+  const Dashboard = dashboards[role]
 
   return (
     <>
@@ -43,44 +49,16 @@ export function DashboardPage() {
 
       <Main className='flex flex-1 flex-col gap-6'>
         <div
-          className='animate-stagger-in flex flex-col justify-between gap-4 sm:flex-row sm:items-center'
+          className='animate-stagger-in'
           style={{ '--stagger': 0 } as React.CSSProperties}
         >
-          <div>
-            <h1 className='text-2xl font-bold tracking-tight'>Dashboard</h1>
-            <p className='text-sm text-muted-foreground'>
-              Tổng quan số liệu, công việc và biểu đồ theo từng vai trò.
-            </p>
-          </div>
-
-          <Tabs
-            value={role}
-            onValueChange={val => setRole(val as DashboardRole)}
-            className='w-fit'
-          >
-            <TabsList>
-              <TabsTrigger value='intern'>Intern</TabsTrigger>
-              <TabsTrigger value='mentor'>Mentor</TabsTrigger>
-              <TabsTrigger value='hr'>HR</TabsTrigger>
-              <TabsTrigger value='admin'>Admin</TabsTrigger>
-            </TabsList>
-          </Tabs>
+          <h1 className='text-2xl font-bold tracking-tight'>Dashboard</h1>
+          <p className='text-sm text-muted-foreground'>
+            Tổng quan số liệu và công việc của bạn.
+          </p>
         </div>
 
-        <Tabs value={role} className='flex-1'>
-          <TabsContent value='intern' className='mt-0'>
-            <InternDashboard />
-          </TabsContent>
-          <TabsContent value='mentor' className='mt-0'>
-            <MentorDashboard />
-          </TabsContent>
-          <TabsContent value='hr' className='mt-0'>
-            <HrDashboard />
-          </TabsContent>
-          <TabsContent value='admin' className='mt-0'>
-            <AdminDashboard />
-          </TabsContent>
-        </Tabs>
+        <Dashboard />
       </Main>
     </>
   )

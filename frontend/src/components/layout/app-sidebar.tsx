@@ -55,16 +55,14 @@ import { Switch } from '@/components/ui/switch'
 import { useLayout } from '@/context/layout-provider'
 import { useTheme } from '@/context/theme-provider'
 import useDialogState from '@/hooks/use-dialog-state'
+import type { DashboardRole } from '@/lib/auth-session'
 import {
   getUiEffectsPrefs,
   setUiEffectsPrefs,
   type ThemeTransitionMode,
 } from '@/lib/ui-effects'
 import { cn } from '@/lib/utils'
-import {
-  usePreviewRoleStore,
-  type DashboardRole,
-} from '@/stores/preview-role-store'
+import { useDashboardRole } from '@/stores/auth-store'
 
 type SidebarNavItem = {
   id: string
@@ -218,22 +216,17 @@ export function AppSidebar() {
   const [signOutOpen, setSignOutOpen] = useDialogState()
   const [effectsPrefs, setEffectsPrefs] = useState(() => getUiEffectsPrefs())
   const pathname = useLocation({ select: location => location.pathname })
-  const storeRole = usePreviewRoleStore(s => s.role)
-  const role: DashboardRole = pathname.startsWith('/admin/')
-    ? 'admin'
-    : storeRole
-  const navItems = ROLE_NAV_ITEMS[role]
+  const role = useDashboardRole()
+  const navItems = role ? ROLE_NAV_ITEMS[role] : []
 
   const updateEffects = (patch: Partial<typeof effectsPrefs>) => {
     setEffectsPrefs(setUiEffectsPrefs(patch))
   }
 
-  const matchedIndex = ROLE_NAV_ITEMS[role].findIndex(
-    item => item.to === pathname
-  )
+  const matchedIndex = navItems.findIndex(item => item.to === pathname)
   const [manualActive, setManualActive] = useState<{
     pathname: string
-    role: DashboardRole
+    role: DashboardRole | null
     index: number
   } | null>(null)
 
@@ -250,7 +243,7 @@ export function AppSidebar() {
   const itemRefs = useRef<(HTMLLIElement | null)[]>([])
   const pillRef = useRef<HTMLDivElement | null>(null)
   const prevIndexRef = useRef<number | null>(null)
-  const prevRoleRef = useRef<DashboardRole>(role)
+  const prevRoleRef = useRef(role)
 
   useEffect(() => {
     const pill = pillRef.current
