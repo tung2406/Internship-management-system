@@ -21,6 +21,7 @@ import {
 import type { Department } from '../api'
 
 export function DepartmentsTable({
+  canManage,
   items,
   total,
   pagination,
@@ -29,6 +30,7 @@ export function DepartmentsTable({
   onDelete,
   loading,
 }: {
+  canManage: boolean
   items: Department[]
   total: number
   pagination: PaginationState
@@ -98,7 +100,7 @@ export function DepartmentsTable({
     getCoreRowModel: getCoreRowModel(),
     manualPagination: true,
     pageCount: Math.max(1, Math.ceil(total / pagination.pageSize)),
-    state: { pagination },
+    state: { pagination, columnVisibility: { actions: canManage } },
     onPaginationChange,
   })
   return (
@@ -123,7 +125,7 @@ export function DepartmentsTable({
             {loading ? (
               <TableRow>
                 <TableCell
-                  colSpan={4}
+                  colSpan={table.getVisibleLeafColumns().length}
                   className='h-40 text-center text-muted-foreground'
                 >
                   Đang tải danh sách phòng ban…
@@ -144,11 +146,16 @@ export function DepartmentsTable({
               ))
             ) : (
               <TableRow>
-                <TableCell colSpan={4} className='h-48 text-center'>
+                <TableCell
+                  colSpan={table.getVisibleLeafColumns().length}
+                  className='h-48 text-center'
+                >
                   <Building2 className='mx-auto mb-3 size-8 text-muted-foreground' />
                   <p className='font-medium'>Không có phòng ban phù hợp</p>
                   <p className='mt-1 text-sm text-muted-foreground'>
-                    Thử thay đổi từ khóa hoặc thêm phòng ban mới.
+                    {canManage
+                      ? 'Thử thay đổi từ khóa hoặc thêm phòng ban mới.'
+                      : 'Thử thay đổi từ khóa tìm kiếm.'}
                   </p>
                 </TableCell>
               </TableRow>

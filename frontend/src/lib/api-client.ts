@@ -54,13 +54,15 @@ export async function logoutApi() {
   })
 }
 
-async function requireLogin() {
-  try {
-    await logoutApi()
-  } catch {
-    // The server may reject an expired session. Local credentials are already cleared.
-  }
+function requireLogin() {
+  // A rejected request belongs to this tab. The shared cookie may belong to another.
+  useAuthStore.getState().auth.reset()
   window.location.replace('/sign-in')
+}
+
+function refreshRejected(error: unknown) {
+  const status = axios.isAxiosError(error) ? error.response?.status : undefined
+  return status === 401 || status === 403
 }
 
 let refreshTokenPromise: Promise<void> | null = null
@@ -75,7 +77,7 @@ function refreshTokenApi() {
         if (useAuthStore.getState().auth.accessToken !== auth.accessToken)
           return
         if (!sameSession(auth.accessToken, data.accessToken)) {
-          auth.reset()
+          requireLogin()
           throw new Error('Phiên đăng nhập đã thay đổi.')
         }
         auth.setAccessToken(data.accessToken, auth.rememberMe)
@@ -93,10 +95,14 @@ export async function restoreSession() {
   if (auth.accessToken && !auth.user) {
     try {
       await refreshTokenApi()
-    } catch {
+    } catch (error) {
+      if (useAuthStore.getState().auth.accessToken !== auth.accessToken)
+        return true
+      if (!refreshRejected(error)) return false
       auth.reset()
     }
   }
+  return true
 }
 
 type RetriableRequest = InternalAxiosRequestConfig & { _retry?: boolean }
@@ -115,7 +121,7 @@ apiClient.interceptors.response.use(
 
     const { status, data } = error.response ?? {}
     if (status === 401 && originalToken === auth.accessToken) {
-      await requireLogin()
+      requireLogin()
       throw error
     }
     if (
@@ -131,14 +137,11 @@ apiClient.interceptors.response.use(
       try {
         await refreshTokenApi()
       } catch (refreshError) {
-        const status = axios.isAxiosError(refreshError)
-          ? refreshError.response?.status
-          : undefined
         if (
-          (status === 401 || status === 403) &&
+          refreshRejected(refreshError) &&
           useAuthStore.getState().auth.accessToken === originalToken
         ) {
-          await requireLogin()
+          requireLogin()
         }
         throw refreshError
       }

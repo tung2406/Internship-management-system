@@ -194,6 +194,44 @@ test('DELETE /api/auth/logout revokes only the specified session, including rene
   assert.equal((await refresh(second.refreshToken)).status, 401)
 })
 
+test('Logout from an older tab leaves the newer browser session and cookie intact', async () => {
+  const first = await (await login({ email, password, rememberMe: true })).json()
+  const latest = await login({ email, password, rememberMe: true })
+  const cookie = latest.headers.get('set-cookie').split(';')[0]
+  const second = await latest.json()
+  const response = await fetch(`${baseUrl}/api/auth/logout`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${first.accessToken}`, Cookie: cookie },
+  })
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('set-cookie'), null)
+  assert.equal((await request('auth/me', first.accessToken)).status, 401)
+  assert.equal((await request('auth/me', second.accessToken)).status, 200)
+  const renewed = await fetch(`${baseUrl}/api/auth/refresh_token`, {
+    method: 'PUT', headers: { Cookie: cookie },
+  })
+  assert.equal(renewed.status, 200)
+})
+
+test('An expired Bearer can only use its own browser cookie for logout', async (context) => {
+  const first = await (await login({ email, password })).json()
+  const second = await (await login({ email, password })).json()
+  const now = Date.now() + 601000
+  context.mock.method(Date, 'now', () => now)
+  const logout = token => fetch(`${baseUrl}/api/auth/logout`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${first.accessToken}`, Cookie: `refreshToken=${token}` },
+  })
+  const otherTab = await logout(second.refreshToken)
+  assert.equal(otherTab.status, 410)
+  assert.equal(otherTab.headers.get('set-cookie'), null)
+  assert.equal((await refresh(second.refreshToken)).status, 200)
+  const sameTab = await logout(first.refreshToken)
+  assert.equal(sameTab.status, 200)
+  assert.match(sameTab.headers.get('set-cookie'), /Max-Age=0/)
+  assert.equal((await refresh(first.refreshToken)).status, 401)
+})
+
 test('Browser login, refresh and logout use an HttpOnly cookie, even after access expires', async (context) => {
   let now = Date.now()
   context.mock.method(Date, 'now', () => now)

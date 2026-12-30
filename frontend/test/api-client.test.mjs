@@ -110,3 +110,83 @@ test('Logout during startup refresh prevents a late response from restoring the 
   assert.equal(auth().user, null)
   assert.equal(auth().accessToken, '')
 })
+
+test('A stale tab never sends logout or removes another session on 401 or refresh mismatch', async t => {
+  const other = token('second', 2000000000)
+  const redirects = []
+  globalThis.document = { cookie: '' }
+  globalThis.window = { location: { replace: path => redirects.push(path) } }
+  t.after(() => {
+    delete globalThis.document
+    delete globalThis.window
+  })
+  auth().setAccessToken(other)
+  const cookie = document.cookie
+  for (const status of [401, 410]) {
+    auth().setAccessToken(expired)
+    document.cookie = cookie
+    const calls = []
+    respond = async config => {
+      calls.push(config.url)
+      if (config.url === '/auth/refresh_token')
+        return { data: { accessToken: other, user } }
+      reject(config, status)
+    }
+    await assert.rejects(api.apiClient.get('/departments'))
+    assert.deepEqual(
+      calls,
+      status === 401
+        ? ['/departments']
+        : ['/departments', '/auth/refresh_token']
+    )
+    assert.equal(auth().accessToken, '')
+    assert.equal(document.cookie, cookie)
+  }
+  assert.deepEqual(redirects, ['/sign-in', '/sign-in'])
+})
+
+test('Startup keeps the saved session on network and server failures and can retry', async () => {
+  auth().setAccessToken(expired, true)
+  for (const status of [undefined, 503]) {
+    respond = async config => {
+      if (status) reject(config, status)
+      throw new AxiosError('Network Error', AxiosError.ERR_NETWORK, config)
+    }
+    assert.equal(await api.restoreSession(), false)
+    assert.equal(auth().accessToken, expired)
+    assert.equal(auth().rememberMe, true)
+    assert.equal(auth().user, null)
+  }
+  respond = async () => ({ data: { accessToken: renewed, user } })
+  assert.equal(await api.restoreSession(), true)
+  assert.equal(auth().accessToken, renewed)
+  assert.deepEqual(auth().user, user)
+})
+
+test('Startup clears the session when refresh is denied', async () => {
+  for (const status of [401, 403]) {
+    auth().setAccessToken(expired)
+    respond = async config => reject(config, status)
+    assert.equal(await api.restoreSession(), true)
+    assert.equal(auth().accessToken, '')
+    assert.equal(auth().user, null)
+  }
+})
+
+test('Offline logout clears local credentials before the server responds', async t => {
+  globalThis.document = { cookie: '' }
+  t.after(() => {
+    delete globalThis.document
+  })
+  auth().setAccessToken(renewed)
+  auth().setUser(user)
+  respond = async config => {
+    assert.equal(config.headers.Authorization, `Bearer ${renewed}`)
+    throw new AxiosError('Network Error', AxiosError.ERR_NETWORK, config)
+  }
+  const logout = api.logoutApi()
+  assert.equal(auth().user, null)
+  assert.equal(auth().accessToken, '')
+  assert.match(document.cookie, /max-age=0/)
+  await assert.rejects(logout, { code: AxiosError.ERR_NETWORK })
+})

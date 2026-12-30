@@ -1,5 +1,9 @@
 import { create } from 'zustand'
-import { getDashboardRole, readSessionUser } from '@/lib/auth-session'
+import {
+  getDashboardRole,
+  readSessionUser,
+  sameSession,
+} from '@/lib/auth-session'
 import { getCookie, setCookie, removeCookie } from '@/lib/cookies'
 
 const ACCESS_TOKEN = 'thisisjustarandomstring'
@@ -44,10 +48,15 @@ function getInitialSession() {
   return null
 }
 
-export const useAuthStore = create<AuthState>()(set => {
+export const useAuthStore = create<AuthState>()((set, get) => {
   const session = getInitialSession()
   const reset = () => {
-    removeCookie(ACCESS_TOKEN)
+    // A different tab may have replaced the shared cookie with a new session.
+    const saved = getInitialSession()?.accessToken
+    const current = get().auth.accessToken
+    if (saved && (saved === current || sameSession(saved, current))) {
+      removeCookie(ACCESS_TOKEN)
+    }
     set(state => ({
       auth: { ...state.auth, user: null, accessToken: '', rememberMe: false },
     }))

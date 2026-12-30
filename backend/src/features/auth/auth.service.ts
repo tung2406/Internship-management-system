@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common'
+import { GoneException, Injectable, UnauthorizedException } from '@nestjs/common'
 import { JwtService } from '@nestjs/jwt'
 import { InjectRepository } from '@nestjs/typeorm'
 import { randomUUID } from 'node:crypto'
@@ -57,13 +57,22 @@ export class AuthService {
     return this.issueAccessToken(account, payload.sid)
   }
 
-  async logout(token: string, type: 'access' | 'refresh') {
-    const { sid, sub } = await this.strategy.verifyToken(token, type)
+  async logout(token: string, type: 'access' | 'refresh', cookieToken?: string) {
+    let session
+    try {
+      session = await this.strategy.verifyToken(token, type)
+    } catch (error) {
+      // Only a signed, expired access token can fall back to its own refresh cookie.
+      if (!(error instanceof GoneException) || !cookieToken) throw error
+      session = await this.strategy.verifyToken(cookieToken, 'refresh')
+      const expired = this.jwt.decode(token)
+      if (session.sid !== expired.sid || session.sub !== expired.sub) throw error
+    }
     await this.sessions.update(
-      { id: sid, accountId: Number(sub), revokedAt: IsNull() },
+      { id: session.sid, accountId: Number(session.sub), revokedAt: IsNull() },
       { revokedAt: new Date() },
     )
-    return { message: 'Đăng xuất thành công.' }
+    return !!cookieToken && this.jwt.decode(cookieToken)?.sid === session.sid
   }
 
   private async issueAccessToken(account: Account, sid: string) {

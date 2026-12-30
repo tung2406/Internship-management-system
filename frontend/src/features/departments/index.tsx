@@ -13,6 +13,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useDashboardRole } from '@/stores/auth-store'
 import {
   deleteDepartment,
   departmentError,
@@ -25,6 +26,7 @@ import { DepartmentsTable } from './components/departments-table'
 
 export function DepartmentsPage() {
   const client = useQueryClient()
+  const canManage = useDashboardRole() === 'admin'
   const [keyword, setKeyword] = useState('')
   const [q, setQ] = useState('')
   const [pagination, setPagination] = useState<PaginationState>({
@@ -79,13 +81,15 @@ export function DepartmentsPage() {
               Quản lý thông tin các phòng ban trong tổ chức.
             </p>
           </div>
-          <Button
-            className='w-fit gap-2 bg-brand-strong text-brand-foreground hover:bg-brand-strong-hover'
-            onClick={() => setEditing(null)}
-          >
-            <Plus className='size-4' />
-            Thêm phòng ban
-          </Button>
+          {canManage && (
+            <Button
+              className='w-fit gap-2 bg-brand-strong text-brand-foreground hover:bg-brand-strong-hover'
+              onClick={() => setEditing(null)}
+            >
+              <Plus className='size-4' />
+              Thêm phòng ban
+            </Button>
+          )}
         </div>
         <section
           aria-label='Tổng quan danh sách phòng ban'
@@ -153,6 +157,7 @@ export function DepartmentsPage() {
           </Alert>
         ) : (
           <DepartmentsTable
+            canManage={canManage}
             items={list.data?.items ?? []}
             total={list.data?.total ?? 0}
             pagination={pagination}
@@ -174,14 +179,14 @@ export function DepartmentsPage() {
           />
         )}
       </Main>
-      {editing !== undefined && (
+      {canManage && editing !== undefined && (
         <DepartmentForm
           department={editing}
           onClose={() => setEditing(undefined)}
         />
       )}
       <ConfirmDialog
-        open={deleting !== null}
+        open={canManage && deleting !== null}
         onOpenChange={open => {
           if (!open && !remove.isPending) setDeleting(null)
         }}
@@ -196,7 +201,8 @@ export function DepartmentsPage() {
         confirmText={remove.isPending ? 'Đang xóa…' : 'Xóa phòng ban'}
         isLoading={remove.isPending}
         handleConfirm={() => {
-          if (deleting && !remove.isPending) remove.mutate(deleting.id)
+          if (canManage && deleting && !remove.isPending)
+            remove.mutate(deleting.id)
         }}
       >
         {remove.isError && (
