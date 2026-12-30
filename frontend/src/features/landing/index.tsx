@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import {
   ArrowRight,
   Code2,
@@ -54,11 +55,14 @@ export function LandingPage() {
 
             <div className='flex items-center gap-2'>
               <ThemeSwitch />
-              <Button variant='ghost' className='hidden sm:inline-flex'>
-                Đăng nhập
+              <Button variant='ghost' className='hidden sm:inline-flex' asChild>
+                <Link to='/sign-in'>Đăng nhập</Link>
               </Button>
-              <Button className='bg-[#0099ff] text-white hover:bg-[#0082d9] dark:bg-[#0088e6] dark:hover:bg-[#0073c4]'>
-                Đăng ký
+              <Button
+                className='bg-[#0099ff] text-white hover:bg-[#0082d9] dark:bg-[#0088e6] dark:hover:bg-[#0073c4]'
+                asChild
+              >
+                <Link to='/sign-up'>Đăng ký</Link>
               </Button>
             </div>
           </div>
