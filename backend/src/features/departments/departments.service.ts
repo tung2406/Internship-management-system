@@ -1,4 +1,4 @@
-import { ConflictException, Injectable } from '@nestjs/common'
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { QueryFailedError, Repository } from 'typeorm'
 import { CreateDepartmentDto } from './dto/create-department.dto'
@@ -52,6 +52,21 @@ export class DepartmentsService {
       // The unique indexes also protect concurrent create requests.
       if (error instanceof QueryFailedError && error.driverError?.code === 'ER_DUP_ENTRY') {
         throw new ConflictException('Mã hoặc tên phòng ban đã tồn tại.')
+      }
+      throw error
+    }
+  }
+
+  async remove(id: number): Promise<void> {
+    try {
+      // Existing foreign keys block linked mentors/programs, including concurrent inserts.
+      const result = await this.departments.delete(id)
+      if (result.affected === 0) {
+        throw new NotFoundException('Phòng ban không tồn tại.')
+      }
+    } catch (error) {
+      if (error instanceof QueryFailedError && error.driverError?.code === 'ER_ROW_IS_REFERENCED_2') {
+        throw new ConflictException('Không thể xóa phòng ban còn mentor hoặc chương trình liên kết.')
       }
       throw error
     }
