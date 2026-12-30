@@ -47,6 +47,24 @@ function reject(config, status) {
   })
 }
 
+test('Registration posts to the public endpoint without changing the session', async () => {
+  const payload = {
+    email: 'intern@example.test',
+    password: 'test-password',
+    fullName: 'Nguyễn Văn An',
+  }
+  const result = { message: 'Đăng ký thành công.' }
+  respond = async config => {
+    assert.equal(config.url, '/auth/register')
+    assert.equal(config.method, 'post')
+    assert.equal(config.headers.Authorization, undefined)
+    assert.deepEqual(JSON.parse(config.data), payload)
+    return { data: result }
+  }
+  assert.deepEqual(await api.registerApi(payload), result)
+  assert.equal(auth().accessToken, expired)
+})
+
 test('Concurrent 410 responses share one refresh and retry with the new token', async () => {
   let refreshes = 0
   respond = async config => {

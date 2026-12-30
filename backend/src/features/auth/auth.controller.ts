@@ -18,6 +18,7 @@ import type { AuthSession, AuthUser } from './auth-user'
 import { AuthService } from './auth.service'
 import { CurrentUser } from './decorators/current-user.decorator'
 import { LoginDto } from './dto/login.dto'
+import { RegisterDto } from './dto/register.dto'
 import { JwtAuthGuard, readBearerToken } from './guards/jwt-auth.guard'
 import { OriginGuard } from './guards/origin.guard'
 import { LoginRateLimiter } from './login-rate-limiter'
@@ -46,6 +47,12 @@ export class AuthController {
     private readonly auth: AuthService,
     private readonly limiter: LoginRateLimiter,
   ) {}
+
+  @Post('register')
+  @Header('Cache-Control', 'no-store')
+  register(@Body() input: RegisterDto) {
+    return this.auth.register(input)
+  }
 
   @Post('login')
   @UseGuards(OriginGuard)

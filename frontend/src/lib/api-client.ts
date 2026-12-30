@@ -3,7 +3,7 @@ import { useAuthStore } from '@/stores/auth-store'
 import { sameSession } from './auth-session'
 
 const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api'
-// Login, refresh and logout must never trigger the retry interceptor.
+// Public auth requests and session changes must never trigger the retry interceptor.
 const authClient = axios.create({
   baseURL,
   withCredentials: true,
@@ -24,6 +24,24 @@ apiClient.interceptors.request.use(config => {
   }
   return config
 })
+
+export interface RegisterPayload {
+  email: string
+  password: string
+  fullName: string
+  phoneNumber?: string
+  dateOfBirth?: string
+  gender?: 'NAM' | 'NU' | 'KHAC'
+  identityNumber?: string
+}
+
+export async function registerApi(payload: RegisterPayload) {
+  const res = await authClient.post<{ message: string }>(
+    '/auth/register',
+    payload
+  )
+  return res.data
+}
 
 export interface LoginPayload {
   email: string

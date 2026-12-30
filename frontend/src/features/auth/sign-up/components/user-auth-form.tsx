@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { registerApi } from '@/lib/api-client'
 import { getServerErrorMessage } from '@/lib/handle-server-error'
 import { cn } from '@/lib/utils'
 import { signUpSchema, type SignUpFormValues } from '../data/schema'
@@ -43,8 +44,7 @@ function getSignUpErrorMessage(error: unknown): string {
   return getServerErrorMessage(error, 'Đăng ký thất bại. Vui lòng thử lại sau.')
 }
 
-export function UserAuthForm(_props: UserAuthFormProps) {
-  void _props
+export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
   const navigate = useNavigate()
   const [serverError, setServerError] = useState<string | null>(null)
   const [step, setStep] = useState<1 | 2>(1)
@@ -66,15 +66,23 @@ export function UserAuthForm(_props: UserAuthFormProps) {
   })
 
   const { mutate, isPending } = useMutation({
-    mutationFn: async (_values: SignUpFormValues) => {
-      // TODO: Call registerApi when backend is ready
-      void _values
-      await new Promise(resolve => setTimeout(resolve, 1000))
-      return { message: 'Đăng ký thành công', userId: 1 }
-    },
+    mutationFn: (values: SignUpFormValues) =>
+      registerApi({
+        email: values.email,
+        password: values.password,
+        fullName: values.hoTen,
+        phoneNumber: values.soDienThoai || undefined,
+        dateOfBirth: values.ngaySinh || undefined,
+        gender: values.gioiTinh,
+        identityNumber: values.soCanCuoc || undefined,
+      }),
     onSuccess: () => {
       toast.success('Đăng ký thành công. Vui lòng đăng nhập.')
-      navigate({ to: '/sign-in', replace: true })
+      navigate({
+        to: '/sign-in',
+        search: { redirect: redirectTo },
+        replace: true,
+      })
     },
     onError: error => {
       setServerError(getSignUpErrorMessage(error))
@@ -132,6 +140,7 @@ export function UserAuthForm(_props: UserAuthFormProps) {
             <div className='relative z-20 flex items-center justify-between'>
               <button
                 type='button'
+                disabled={isPending}
                 onClick={() => step === 2 && handlePrevStep()}
                 aria-label='Bước 1: Thông tin tài khoản'
                 aria-current={step === 1 ? 'step' : undefined}

@@ -39,11 +39,23 @@ export class AccountsService implements OnModuleInit {
     email: string
     password: string
     fullName: string
+    phoneNumber?: string
+    dateOfBirth?: string
+    gender?: Account['gender']
+    identityNumber?: string
     roleId: number
   }) {
-    const { email, password, fullName, roleId } = input
-    const passwordHash = await hashPassword(password)
-    const account = await this.accounts.save({ email, passwordHash, fullName, roleId })
+    const passwordHash = await hashPassword(input.password)
+    const account = await this.accounts.save({
+      email: input.email,
+      passwordHash,
+      fullName: input.fullName,
+      phoneNumber: input.phoneNumber,
+      dateOfBirth: input.dateOfBirth,
+      gender: input.gender,
+      identityNumber: input.identityNumber,
+      roleId: input.roleId,
+    })
     return this.findById(account.id)
   }
 
