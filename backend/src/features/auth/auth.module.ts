@@ -1,32 +1,20 @@
 import { Module } from '@nestjs/common'
-import { ConfigService } from '@nestjs/config'
 import { JwtModule } from '@nestjs/jwt'
+import { TypeOrmModule } from '@nestjs/typeorm'
 import { AccountsModule } from '../accounts/accounts.module'
 import { AuthController } from './auth.controller'
 import { AuthService } from './auth.service'
+import { LoginSession } from './entities/login-session.entity'
+import { JwtAuthGuard } from './guards/jwt-auth.guard'
+import { RolesGuard } from './guards/roles.guard'
+import { JwtConfig } from './jwt.config'
+import { JwtStrategy } from './jwt.strategy'
 import { LoginRateLimiter } from './login-rate-limiter'
 
 @Module({
-  imports: [
-    AccountsModule,
-    JwtModule.registerAsync({
-      inject: [ConfigService],
-      useFactory: (config: ConfigService) => {
-        const secret = config.get<string>('JWT_SECRET')?.trim()
-        const expiresIn = Number(config.get<string>('JWT_EXPIRES_IN') || '3600')
-
-        if (!secret || secret.length < 32) {
-          throw new Error('JWT_SECRET must contain at least 32 characters.')
-        }
-        if (!Number.isSafeInteger(expiresIn) || expiresIn <= 0) {
-          throw new Error('JWT_EXPIRES_IN must be a positive number of seconds.')
-        }
-
-        return { secret, signOptions: { expiresIn } }
-      },
-    }),
-  ],
+  imports: [AccountsModule, TypeOrmModule.forFeature([LoginSession]), JwtModule.register({})],
   controllers: [AuthController],
-  providers: [AuthService, LoginRateLimiter],
+  providers: [AuthService, LoginRateLimiter, JwtConfig, JwtStrategy, JwtAuthGuard, RolesGuard],
+  exports: [JwtStrategy, JwtAuthGuard, RolesGuard],
 })
 export class AuthModule {}

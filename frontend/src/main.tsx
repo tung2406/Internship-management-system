@@ -5,10 +5,13 @@ import ReactDOM from 'react-dom/client'
 import { DirectionProvider } from './context/direction-provider'
 import { FontProvider } from './context/font-provider'
 import { ThemeProvider } from './context/theme-provider'
+import { restoreSession } from './lib/api-client'
 import { routeTree } from './routeTree.gen'
 import './styles/index.css'
 
 const queryClient = new QueryClient()
+
+await restoreSession()
 
 const router = createRouter({
   routeTree,
