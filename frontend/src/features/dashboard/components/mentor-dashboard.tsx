@@ -1,11 +1,9 @@
 import {
   AlertTriangle,
   Award,
-  CalendarClock,
   ClipboardCheck,
   FileCheck2,
   Plus,
-  Users,
 } from 'lucide-react'
 import {
   Bar,
@@ -30,8 +28,7 @@ import {
 } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
 import { MENTOR_DASHBOARD } from '../data/mock-dashboard'
-
-const KPI_ICONS = [Users, FileCheck2, AlertTriangle, CalendarClock]
+import { ProfileBanner } from './profile-banner'
 
 export function MentorDashboard() {
   return (
@@ -51,34 +48,15 @@ export function MentorDashboard() {
         </Button>
       </div>
 
-      {/* 4 KPI Cards */}
-      <div className='grid gap-4 sm:grid-cols-2 xl:grid-cols-4'>
-        {MENTOR_DASHBOARD.kpis.map((kpi, idx) => {
-          const Icon = KPI_ICONS[idx]
-          return (
-            <Card
-              key={kpi.label}
-              className='animate-stagger-in shadow-none'
-              style={{ '--stagger': idx + 1 } as React.CSSProperties}
-            >
-              <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
-                <CardTitle className='text-sm font-medium text-muted-foreground'>
-                  {kpi.label}
-                </CardTitle>
-                <Icon
-                  className={`size-4 ${idx === 2 ? 'text-destructive' : 'text-brand-strong'}`}
-                />
-              </CardHeader>
-              <CardContent>
-                <div className='text-2xl font-bold tracking-tight'>
-                  {kpi.value}
-                </div>
-                <p className='mt-1 text-xs text-muted-foreground'>{kpi.sub}</p>
-              </CardContent>
-            </Card>
-          )
-        })}
-      </div>
+      {/* Profile Summary Banner */}
+      <ProfileBanner
+        fullName='Trần Quang Huy'
+        initials='QH'
+        roleLabel='Mentor'
+        email='huy.tran@edunera.vn'
+        department='Kỹ thuật (Engineering)'
+        meta='Đang hướng dẫn 8 thực tập sinh'
+      />
 
       {/* Final Evaluation Reminder Card (US19 -> HR US20) */}
       <Card

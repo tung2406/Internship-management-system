@@ -3,13 +3,11 @@ import { addDays, format, isAfter, startOfDay, startOfWeek } from 'date-fns'
 import { vi } from 'date-fns/locale'
 import {
   Calendar as CalendarIcon,
-  CheckCircle2,
   ClipboardList,
   Clock,
   Fingerprint,
   HelpCircle,
   MessageSquareText,
-  TrendingUp,
   Wallet,
 } from 'lucide-react'
 import {
@@ -43,8 +41,7 @@ import {
 import { Separator } from '@/components/ui/separator'
 import { cn } from '@/lib/utils'
 import { INTERN_DASHBOARD } from '../data/mock-dashboard'
-
-const KPI_ICONS = [TrendingUp, ClipboardList, Clock, CheckCircle2]
+import { ProfileBanner } from './profile-banner'
 
 const TASK_STATUS_CLASS = {
   'Chờ làm':
@@ -213,32 +210,15 @@ export function InternDashboard() {
         </Alert>
       )}
 
-      {/* 4 KPI Cards */}
-      <div className='grid gap-4 sm:grid-cols-2 xl:grid-cols-4'>
-        {INTERN_DASHBOARD.kpis.map((kpi, idx) => {
-          const Icon = KPI_ICONS[idx]
-          return (
-            <Card
-              key={kpi.label}
-              className='animate-stagger-in shadow-none'
-              style={{ '--stagger': idx + 1 } as React.CSSProperties}
-            >
-              <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
-                <CardTitle className='text-sm font-medium text-muted-foreground'>
-                  {kpi.label}
-                </CardTitle>
-                <Icon className='size-4 text-brand-strong' />
-              </CardHeader>
-              <CardContent>
-                <div className='text-2xl font-bold tracking-tight'>
-                  {kpi.value}
-                </div>
-                <p className='mt-1 text-xs text-muted-foreground'>{kpi.sub}</p>
-              </CardContent>
-            </Card>
-          )
-        })}
-      </div>
+      {/* Profile Summary Banner */}
+      <ProfileBanner
+        fullName='Đỗ Hải Yến'
+        initials='HY'
+        roleLabel='Thực tập sinh (Intern)'
+        email='yen.do@edunera.vn'
+        department='Frontend • Kỹ thuật (Engineering)'
+        meta='Tuần 4 / 12 • Mentor: Trần Quang Huy'
+      />
 
       {/* Quick Attendance (US21, US24) + Benefits (US26, US27) + Upcoming Events (US14, US35, US36) */}
       <div className='grid gap-6 lg:grid-cols-3'>

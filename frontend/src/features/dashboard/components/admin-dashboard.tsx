@@ -1,10 +1,4 @@
-import {
-  Activity,
-  DatabaseBackup,
-  PlugZap,
-  ShieldCheck,
-  Users,
-} from 'lucide-react'
+import { Activity, PlugZap } from 'lucide-react'
 import {
   CartesianGrid,
   Line,
@@ -32,8 +26,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { ADMIN_DASHBOARD } from '../data/mock-dashboard'
-
-const KPI_ICONS = [Users, ShieldCheck, PlugZap, DatabaseBackup]
+import { ProfileBanner } from './profile-banner'
 
 const LOG_STATUS_CLASS = {
   'Thành công':
@@ -46,32 +39,15 @@ const LOG_STATUS_CLASS = {
 export function AdminDashboard() {
   return (
     <div className='space-y-6'>
-      {/* 4 System Admin KPI Cards (US37–US41) */}
-      <div className='grid gap-4 sm:grid-cols-2 xl:grid-cols-4'>
-        {ADMIN_DASHBOARD.kpis.map((kpi, idx) => {
-          const Icon = KPI_ICONS[idx]
-          return (
-            <Card
-              key={kpi.label}
-              className='animate-stagger-in shadow-none'
-              style={{ '--stagger': idx + 1 } as React.CSSProperties}
-            >
-              <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
-                <CardTitle className='text-sm font-medium text-muted-foreground'>
-                  {kpi.label}
-                </CardTitle>
-                <Icon className='size-4 text-brand-strong' />
-              </CardHeader>
-              <CardContent>
-                <div className='text-2xl font-bold tracking-tight'>
-                  {kpi.value}
-                </div>
-                <p className='mt-1 text-xs text-muted-foreground'>{kpi.sub}</p>
-              </CardContent>
-            </Card>
-          )
-        })}
-      </div>
+      {/* Profile Summary Banner */}
+      <ProfileBanner
+        fullName='Nguyễn Minh Quân'
+        initials='MQ'
+        roleLabel='Quản trị hệ thống (Admin)'
+        email='quan.nguyen@edunera.vn'
+        department='Quản trị hệ thống'
+        meta='Toàn quyền cấu hình & giám sát hệ thống'
+      />
 
       {/* Audit Log (US42) + Integration Sync Status (US37, US38) */}
       <div className='grid gap-6 lg:grid-cols-12'>

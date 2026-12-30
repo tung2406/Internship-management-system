@@ -1,13 +1,9 @@
 import {
   Award,
-  CheckCircle2,
-  ClipboardList,
   Download,
   FileSignature,
-  FileText,
   FolderPlus,
   UserPlus,
-  Users,
 } from 'lucide-react'
 import {
   Bar,
@@ -39,8 +35,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { HR_DASHBOARD } from '../data/mock-dashboard'
-
-const KPI_ICONS = [FileText, Users, ClipboardList, CheckCircle2]
+import { ProfileBanner } from './profile-banner'
 
 const LOAD_STATUS_CLASS = {
   'Ổn định':
@@ -73,32 +68,15 @@ export function HrDashboard() {
         </Button>
       </div>
 
-      {/* 4 KPI Cards */}
-      <div className='grid gap-4 sm:grid-cols-2 xl:grid-cols-4'>
-        {HR_DASHBOARD.kpis.map((kpi, idx) => {
-          const Icon = KPI_ICONS[idx]
-          return (
-            <Card
-              key={kpi.label}
-              className='animate-stagger-in shadow-none'
-              style={{ '--stagger': idx + 1 } as React.CSSProperties}
-            >
-              <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
-                <CardTitle className='text-sm font-medium text-muted-foreground'>
-                  {kpi.label}
-                </CardTitle>
-                <Icon className='size-4 text-brand-strong' />
-              </CardHeader>
-              <CardContent>
-                <div className='text-2xl font-bold tracking-tight'>
-                  {kpi.value}
-                </div>
-                <p className='mt-1 text-xs text-muted-foreground'>{kpi.sub}</p>
-              </CardContent>
-            </Card>
-          )
-        })}
-      </div>
+      {/* Profile Summary Banner */}
+      <ProfileBanner
+        fullName='Lê Thảo Vy'
+        initials='TV'
+        roleLabel='Nhân sự (HR)'
+        email='vy.le@edunera.vn'
+        department='Phòng Nhân sự (HR)'
+        meta='Quản lý 3 chương trình thực tập đang mở'
+      />
 
       {/* Operational Cards: Attendance Today (US22), Contracts (US9, US10), Final Eval Summary (US20) */}
       <div className='grid gap-6 lg:grid-cols-3'>
