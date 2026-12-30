@@ -20,11 +20,14 @@ const { LoginRateLimiter, PasswordRecoveryRateLimiter } = require('../dist/featu
 const { hashPassword, verifyPassword } = require('../dist/shared/password.js')
 
 const email = 'mentor@example.test'
-const password = 'test-password'
+const password = 'test-password-for-login'
 const origin = 'http://localhost:5173'
 const account = { id: 7, email, status: 'HOAT_DONG', role: { name: 'MENTOR' } }
 const internRole = { id: 12, name: 'THUC_TAP_SINH' }
-const registration = { email: 'intern@example.test', password, fullName: 'Nguyễn Văn An' }
+const profile = {
+  phoneNumber: '0901234567', dateOfBirth: '2004-02-29', gender: 'NU', identityNumber: '012345678901',
+}
+const registration = { email: 'intern@example.test', password, fullName: 'Nguyễn Văn An', ...profile }
 const loginAccounts = [
   { id: 5, email: 'admin@example.test', role: 'QUAN_TRI' },
   { id: 6, email: 'hr@example.test', role: 'HR' },
@@ -560,11 +563,9 @@ test('Rotation near session expiry limits the cookie lifetime and cannot extend 
 })
 
 test('POST /api/auth/register creates an intern who can sign in without exposing credentials', async () => {
-  const profile = {
-    phoneNumber: '0901234567', dateOfBirth: '2004-02-29', gender: 'NU', identityNumber: '012345678901',
-  }
+  const password = '  test password  '
   const response = await register({
-    ...registration, ...profile, email: ` ${registration.email} `, fullName: ` ${registration.fullName} `,
+    ...registration, password, email: ` ${registration.email} `, fullName: ` ${registration.fullName} `,
   })
   assert.equal(response.status, 201)
   assert.equal(response.headers.get('cache-control'), 'no-store')
@@ -705,7 +706,7 @@ test('A delayed failure of the first email cannot invalidate a newer link', asyn
 
   failFirst(new Error('SMTP timeout'))
   await new Promise(resolve => setImmediate(resolve))
-  assert.equal((await resetPassword(emails[0].token, 'new-password')).status, 200)
+  assert.equal((await resetPassword(emails[0].token, 'new-password-example')).status, 200)
 })
 
 test('Recovery DTOs reject malformed tokens, invalid credentials and extra fields', async () => {
@@ -719,7 +720,7 @@ test('Recovery DTOs reject malformed tokens, invalid credentials and extra field
     { token: 'bad' }, { token: null }, { newPassword: 123456 }, { newPassword: 'short' },
     { newPassword: 'á'.repeat(37) }, { newPassword: 'password\ud800' }, { accountId: 9 },
   ]) {
-    const body = { token, newPassword: 'new-password', ...changes }
+    const body = { token, newPassword: 'new-password-example', ...changes }
     assert.equal((await postAuth('reset-password', body)).status, 400)
   }
   assert.equal(currentAccount.passwordHash, account.passwordHash)
@@ -744,7 +745,7 @@ test('A newly registered intern can reset the password once and sign in only wit
   assert.equal(currentAccount.password, undefined)
   assert.equal(sessions.size, 0)
 
-  const reused = await resetPassword(token, 'another-password')
+  const reused = await resetPassword(token, 'another-password-example')
   await assertAuthError(reused, 400, 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.')
   assert.equal((await login({ email, password })).status, 401)
   const signedIn = await login({ email, password: newPassword })
@@ -759,10 +760,10 @@ test('Reset requires the latest link, an active account and a different password
   await forgotPassword(email)
   const [first, last] = emails
   assert.notEqual(first.token, last.token)
-  assert.equal((await resetPassword(first.token, 'new-password')).status, 400)
+  assert.equal((await resetPassword(first.token, 'new-password-example')).status, 400)
   assert.equal((await resetPassword(last.token, password)).status, 400)
   currentAccount.status = 'KHOA'
-  assert.equal((await resetPassword(last.token, 'new-password')).status, 400)
+  assert.equal((await resetPassword(last.token, 'new-password-example')).status, 400)
   assert.equal(currentAccount.passwordHash, account.passwordHash)
   assert.equal(reset.usedAt, null)
 })
@@ -775,7 +776,7 @@ test('POST /api/auth/reset-password rejects an expired token without changing th
   reset.createdAt = new Date(now - 16 * 60_000)
   reset.expiresAt = new Date(now - 60_000)
 
-  const expired = await resetPassword(emails[0].token, 'new-password')
+  const expired = await resetPassword(emails[0].token, 'new-password-example')
   await assertAuthError(expired, 400, 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.')
   assert.equal(currentAccount.passwordHash, account.passwordHash)
   assert.equal(reset.usedAt, null)
@@ -790,31 +791,31 @@ test('Only one concurrent reset succeeds and revokes all old access and refresh 
   sessions.set('other', { accountId: 8 })
   await forgotPassword(email)
   const { token } = emails[0]
-  const results = await Promise.all([resetPassword(token, 'new-password'), resetPassword(token, 'new-password')])
+  const results = await Promise.all([resetPassword(token, 'new-password-example'), resetPassword(token, 'new-password-example')])
   assert.deepEqual(results.map(r => r.status).sort(), [200, 400])
   assert.ok(reset.usedAt instanceof Date)
-  assert.notEqual(currentAccount.passwordHash, 'new-password')
-  assert.equal((await resetPassword(token, 'another-password')).status, 400)
+  assert.notEqual(currentAccount.passwordHash, 'new-password-example')
+  assert.equal((await resetPassword(token, 'another-password-example')).status, 400)
   for (const signedIn of [first, renewed, second]) {
     assert.equal((await request('auth/me', (await signedIn.json()).accessToken)).status, 401)
     assert.equal((await refresh(readRefreshToken(signedIn))).status, 401)
   }
   assert.ok(!sessions.get('other').revokedAt)
   assert.equal((await login({ email, password })).status, 401)
-  assert.equal((await login({ email, password: 'new-password' })).status, 200)
+  assert.equal((await login({ email, password: 'new-password-example' })).status, 200)
 })
 
 test('A reset rolls back the password and token if revoking sessions fails', async context => {
   await forgotPassword(email)
   context.mock.method(sessionRepository, 'update', async () => { throw new Error('database error') })
-  assert.equal((await resetPassword(emails[0].token, 'new-password')).status, 500)
+  assert.equal((await resetPassword(emails[0].token, 'new-password-example')).status, 500)
   assert.equal(currentAccount.passwordHash, account.passwordHash)
   assert.ok(!reset.usedAt)
 })
 
 test('Login cannot open a session if the password changed during verification', async context => {
   const stale = { ...currentAccount }
-  currentAccount.passwordHash = await hashPassword('new-password')
+  currentAccount.passwordHash = await hashPassword('new-password-example')
   context.mock.method(accounts, 'findForLogin', async () => stale)
   assert.equal((await login({ email, password })).status, 401)
   assert.equal(sessions.size, 0)

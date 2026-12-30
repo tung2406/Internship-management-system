@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
+import { randomInt, randomUUID } from 'node:crypto'
 import { resolve } from 'node:path'
 import { after, afterEach, before, beforeEach, test } from 'node:test'
 import axios from 'axios'
@@ -16,7 +16,7 @@ const originalAdapter = axios.defaults.adapter
 const http = axios.getAdapter('http')
 const calls = []
 const redirects = []
-let app, db, baseURL, vite, api, store, refreshCookie, credentials, getServerErrorMessage
+let app, db, baseURL, vite, api, store, refreshCookie, credentials, registration, getServerErrorMessage
 const auth = () => store.getState().auth
 
 // Node doesn't manage browser cookies. Keep the HttpOnly cookie separate from document.cookie.
@@ -74,7 +74,15 @@ beforeEach(async () => {
   refreshCookie = ''
   redirects.length = 0
   credentials = { email: `auth-${randomUUID()}@example.test`, password: randomUUID() }
-  const result = await api.registerApi({ ...credentials, fullName: 'Nguyễn Văn An' })
+  registration = {
+    ...credentials,
+    fullName: 'Nguyễn Văn An',
+    phoneNumber: '0901234567',
+    dateOfBirth: '2004-02-29',
+    gender: 'NU',
+    identityNumber: String(randomInt(1e12)).padStart(12, '0'),
+  }
+  const result = await api.registerApi(registration)
   assert.deepEqual(result, { message: 'Đăng ký thành công.' })
   calls.length = 0
 })
@@ -138,13 +146,13 @@ test('Registration, login, CORS and protected routes match the frontend contract
 })
 
 test('Validation, duplicate registration, wrong credentials and throttling never refresh', async () => {
-  await assert.rejects(api.registerApi({ ...credentials, fullName: '' }), error => {
+  await assert.rejects(api.registerApi({ ...registration, fullName: '' }), error => {
     assert.equal(error.response.status, 400)
-    assert.deepEqual(error.response.data.message, ['Họ tên phải có từ 1 đến 150 ký tự.'])
+    assert.deepEqual(error.response.data.message, ['Vui lòng nhập họ tên.'])
     assert.equal(getServerErrorMessage(error), error.response.data.message[0])
     return true
   })
-  await assert.rejects(api.registerApi({ ...credentials, fullName: 'An' }), { status: 409 })
+  await assert.rejects(api.registerApi(registration), { status: 409 })
   const wrong = () => api.loginApi({ ...credentials, password: 'incorrect', rememberMe: false })
   for (let i = 0; i < 5; i++) {
     await assert.rejects(wrong(), { status: 401 })

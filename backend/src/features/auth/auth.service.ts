@@ -50,9 +50,6 @@ export class AuthService {
   ) {}
 
   async register(input: RegisterDto) {
-    if (input.dateOfBirth && new Date(`${input.dateOfBirth}T00:00:00`) > new Date()) {
-      throw new BadRequestException('Ngày sinh không được sau hôm nay.')
-    }
     if (await this.accounts.findByEmail(input.email)) {
       throw new ConflictException('Email đã được sử dụng.')
     }
