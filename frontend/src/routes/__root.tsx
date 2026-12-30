@@ -3,6 +3,10 @@ import type { QueryClient } from '@tanstack/react-query'
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
 import { createRootRouteWithContext, Outlet } from '@tanstack/react-router'
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools'
+import {
+  InternalServerError,
+  NotFoundError,
+} from '@/components/error-page'
 import { NavigationProgress } from '@/components/navigation-progress'
 import { SplashIntro } from '@/components/splash-intro'
 import { Toaster } from '@/components/ui/sonner'
@@ -43,4 +47,6 @@ export const Route = createRootRouteWithContext<{
       {import.meta.env.MODE === 'development' && <DevtoolsToggle />}
     </>
   ),
+  notFoundComponent: () => <NotFoundError />,
+  errorComponent: () => <InternalServerError />,
 })
