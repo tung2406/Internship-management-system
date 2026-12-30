@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm'
 import { isEmail, minLength } from 'class-validator'
 import { Repository } from 'typeorm'
 import { hashPassword } from '../../shared/password'
+import type { LoginSession } from '../auth/entities/login-session.entity'
 import { Account } from './entities/account.entity'
 import { Role } from './entities/role.entity'
 
@@ -28,6 +29,19 @@ export class AccountsService implements OnModuleInit {
       where: { email },
       select: { id: true, email: true, passwordHash: true, status: true },
       relations: { role: true },
+    })
+  }
+
+  findSessionWithAccount(accountId: number, sessionId: string, sessions: Repository<LoginSession>) {
+    return sessions.findOne({
+      where: { id: sessionId, accountId },
+      select: {
+        id: true,
+        expiresAt: true,
+        revokedAt: true,
+        account: { id: true, email: true, status: true, role: { name: true } },
+      },
+      relations: { account: { role: true } },
     })
   }
 
