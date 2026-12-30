@@ -46,7 +46,7 @@ Copy-Item .env.example .env
 | `JWT_REFRESH_SECRET` | Khóa ký Refresh Token, bắt buộc, dài ít nhất 32 ký tự và khác khóa Access Token. |
 | `JWT_REFRESH_EXPIRES_IN` | Thời hạn Refresh Token và phiên đăng nhập tính bằng giây, mặc định `1209600` (14 ngày). |
 | `ADMIN_EMAIL` | Email dùng để tạo quản trị viên đầu tiên. Để trống cả hai biến `ADMIN_*` để bỏ qua bước này. |
-| `ADMIN_PASSWORD` | Mật khẩu ban đầu của quản trị viên, tối thiểu 6 ký tự và tối đa 72 byte. |
+| `ADMIN_PASSWORD` | Mật khẩu ban đầu của quản trị viên phải theo quy tắc đăng ký, ít nhất 15 ký tự và tối đa 72 byte UTF-8. |
 
 Khi cài mới, chạy lệnh sau hai lần để tạo hai khóa độc lập và điền vào `.env`. Nếu đã có cấu hình cũ, đổi tên `JWT_SECRET` thành `JWT_ACCESS_SECRET` và `JWT_EXPIRES_IN` thành `JWT_ACCESS_EXPIRES_IN`, sau đó tạo khóa riêng cho `JWT_REFRESH_SECRET`. Khởi động lại backend sau khi đổi cấu hình. Giữ khóa và mật khẩu ngoài Git.
 
@@ -105,23 +105,30 @@ npm run dev:frontend
 
 ### Đăng ký thực tập sinh
 
-Trang [Đăng ký](http://localhost:5173/sign-up) gọi API công khai `POST /api/auth/register`. Yêu cầu tối thiểu gồm ba trường sau.
+Trang [Đăng ký](http://localhost:5173/sign-up) yêu cầu người dùng điền đủ cả hai bước và xác nhận mật khẩu trùng khớp. API công khai `POST /api/auth/register` yêu cầu đủ bảy trường trong ví dụ dưới đây.
 
 ```json
 {
   "email": "intern@example.test",
-  "password": "mat-khau-mau",
-  "fullName": "Nguyễn Văn An"
+  "password": "mat-khau-minh-hoa",
+  "fullName": "Nguyễn Văn An",
+  "phoneNumber": "0901234567",
+  "dateOfBirth": "2004-02-29",
+  "gender": "NAM",
+  "identityNumber": "012345678901"
 }
 ```
 
-Email và mật khẩu dùng cùng quy tắc với đăng nhập. Họ tên phải có nội dung và dài tối đa 150 ký tự sau khi bỏ khoảng trắng ở hai đầu. Có thể gửi thêm `phoneNumber` (10–11 chữ số), `dateOfBirth` (ngày hợp lệ dạng `YYYY-MM-DD`, không sau hôm nay), `gender` (`NAM`, `NU`, `KHAC`) và `identityNumber` (12 chữ số). Form kiểm tra xác nhận mật khẩu trước khi gửi.
+Frontend và backend dùng [cùng bộ quy tắc xác thực](backend/src/shared/auth-validation.ts). Email hỗ trợ Unicode, tối đa 150 ký tự và tối đa 64 byte trước dấu `@`. Mật khẩu mới phải dài ít nhất 15 ký tự, tối đa 72 byte UTF-8 và có ít nhất một ký tự khác khoảng trắng. Hệ thống giữ nguyên khoảng trắng trong mật khẩu hợp lệ.
+
+Họ tên phải có nội dung và dài tối đa 150 ký tự sau khi bỏ khoảng trắng ở hai đầu. Số điện thoại gồm 10–11 chữ số và số CCCD gồm 12 chữ số. Ngày sinh phải là ngày hợp lệ dạng `YYYY-MM-DD` từ năm 1000 đến hôm nay theo giờ Việt Nam. Giới tính nhận một trong ba giá trị `NAM`, `NU` hoặc `KHAC`.
 
 | HTTP | Kết quả |
 |---|---|
 | 201 | `{"message":"Đăng ký thành công."}` Người dùng có thể đăng nhập ngay. |
 | 400 | Dữ liệu không hợp lệ hoặc gửi thêm trường ngoài danh sách, kể cả `role` và `roleId`. |
 | 409 | Email hoặc số căn cước đã được sử dụng. |
+| 429 | Trong 60 giây, mỗi tiến trình cho phép tối đa 5 yêu cầu hợp lệ về định dạng cho mỗi email và 30 cho mỗi IP. Bộ đếm đăng ký tách riêng với đăng nhập. `Retry-After` cho biết số giây cần chờ. |
 | 503 | Thiếu vai trò `THUC_TAP_SINH` trong bảng `vai_tro`. Kiểm tra migration `SeedDefaultRoles`. |
 
 Backend tự gán vai trò `THUC_TAP_SINH` và chỉ ghi vào `tai_khoan`. Bảng `thuc_tap_sinh` cần mã sinh viên, trường và ngành nên chưa tạo bản ghi ở bước đăng ký.
@@ -132,7 +139,7 @@ Backend tự gán vai trò `THUC_TAP_SINH` và chỉ ghi vào `tai_khoan`. Bản
 
 1. Trang [Quên mật khẩu](http://localhost:5173/forgot-password) gửi `{"email":"intern@example.test"}` đến `POST /api/auth/forgot-password`. Với email đúng định dạng, API trả cùng thông báo HTTP 200 cho tài khoản đang hoạt động, bị khóa hoặc không tồn tại. Backend xử lý gửi thư sau khi tiếp nhận yêu cầu.
 2. Mở liên kết `/reset-password#token=...` trong email mới nhất. Liên kết có hiệu lực 15 phút và chỉ dùng được một lần. Yêu cầu mới thay thế liên kết chưa dùng trước đó.
-3. Nhập và xác nhận mật khẩu mới. Frontend gửi `{"token":"<token trong email>","newPassword":"mat-khau-moi"}` đến `POST /api/auth/reset-password`. Mật khẩu phải khác mật khẩu hiện tại, dài ít nhất 6 ký tự và tối đa 72 byte UTF-8.
+3. Nhập và xác nhận mật khẩu mới. Frontend gửi `{"token":"<token trong email>","newPassword":"mat-khau-moi-minh-hoa"}` đến `POST /api/auth/reset-password`. Mật khẩu mới phải khác mật khẩu hiện tại và đáp ứng các quy tắc mật khẩu khi đăng ký.
 4. Khi thành công, API trả HTTP 200. Backend cập nhật mật khẩu, đánh dấu token đã dùng và thu hồi mọi phiên của tài khoản trong cùng transaction. Người dùng đăng nhập lại bằng mật khẩu mới.
 
 | HTTP | Trường hợp |
@@ -145,7 +152,9 @@ Nếu máy chủ SMTP từ chối gửi sau khi API đã phản hồi, backend x
 
 ### Đăng nhập
 
-`POST /api/auth/login` nhận JSON gồm `email` (tối đa 150 ký tự sau khi bỏ khoảng trắng ở hai đầu) và `password` (ít nhất 6 ký tự, tối đa 72 byte UTF-8). API phân biệt dấu trong email và bỏ qua khác biệt chữ hoa, chữ thường.
+`POST /api/auth/login` nhận JSON gồm `email` và `password`. Tài khoản cũ có thể đăng nhập với mật khẩu từ 6 ký tự đến 72 byte UTF-8, có ít nhất một ký tự khác khoảng trắng. API phân biệt dấu trong email và bỏ qua khác biệt chữ hoa, chữ thường.
+
+Frontend chỉ giữ Access Token trong bộ nhớ của tab. Cookie `ims_session` lưu mã phiên và tùy chọn ghi nhớ để nhận diện phiên khi tải lại trang. Cookie này dùng `SameSite=Lax`, bật `Secure` trên HTTPS và ở bản build production. Khi nâng cấp, ứng dụng xóa cookie chứa Access Token cũ. Mã phiên riêng lẻ không thể dùng để đăng nhập.
 
 - Backend chỉ gửi Refresh Token qua cookie `refreshToken` với `HttpOnly`, `SameSite=Lax`, `Path=/api/auth` và `Secure` khi chạy production. Với `rememberMe: true`, mỗi lần đặt cookie có hạn tối đa 7 ngày và không vượt quá hạn phiên. Nếu bỏ qua hoặc gửi `false`, cookie chỉ dùng cho phiên trình duyệt.
 - Cả ba API đăng nhập, refresh và đăng xuất yêu cầu header `Origin` khớp với `FRONTEND_ORIGIN` hoặc một trong hai origin mặc định khi để trống cấu hình. Trình duyệt tự gửi header này. Khi thử bằng Postman, đặt `Origin: http://localhost:5173` nếu dùng cấu hình mặc định và bật lưu cookie để nhận token mới sau mỗi lần refresh.
@@ -191,7 +200,7 @@ Web gọi cả hai API bằng `authClient` với `withCredentials: true`, không
 
 Khi đăng xuất, frontend gửi thêm Bearer nếu có để xác định phiên của tab hiện tại. Nếu một tab khác đã đăng nhập, backend giữ lại cookie của phiên mới. Khi Bearer đã hết hạn, API yêu cầu cookie cùng phiên và trả 401 nếu cookie bị thiếu hoặc thuộc phiên khác.
 
-Các module frontend gọi API được bảo vệ qua [apiClient](frontend/src/lib/api-client.ts). Chỉ khi nhận HTTP 410 với `code: ACCESS_TOKEN_EXPIRED`, Axios mới tự refresh và gửi lại từng yêu cầu tối đa một lần. Các yêu cầu trong cùng tab dùng chung một lần refresh. Trên trình duyệt hỗ trợ Web Locks, các tab lần lượt refresh để tránh gửi trùng cookie. Nếu tải lại trang khi Access Token hết hạn, frontend thử refresh trước khi hiển thị trang. Khi gặp lỗi mạng hoặc máy chủ, chọn **Thử lại** để khôi phục phiên. Khi refresh bị từ chối với mã 401 hoặc 403, người dùng cần đăng nhập lại.
+Các module frontend gọi API được bảo vệ qua [apiClient](frontend/src/lib/api-client.ts). Chỉ khi nhận HTTP 410 với `code: ACCESS_TOKEN_EXPIRED`, Axios mới tự refresh và gửi lại từng yêu cầu tối đa một lần. Các yêu cầu trong cùng tab dùng chung một lần refresh. Trên trình duyệt hỗ trợ Web Locks, các tab lần lượt refresh để tránh gửi trùng cookie. Khi tải lại trang và còn cookie `ims_session`, frontend dùng cookie HttpOnly để làm mới phiên. Nếu máy chủ từ chối phiên cũ, các trang công khai vẫn mở được, kể cả liên kết đặt lại mật khẩu. Khi gặp lỗi mạng hoặc máy chủ, chọn **Thử lại** để khôi phục phiên. Khi refresh bị từ chối với mã 401 hoặc 403, người dùng cần đăng nhập lại.
 
 Khi đăng xuất lúc mất mạng, ứng dụng xóa thông tin đăng nhập trên thiết bị và thông báo nếu chưa thể xác nhận việc thu hồi phiên trên máy chủ. Lỗi 401 ở tab cũ không tự gọi API đăng xuất của phiên mới.
 
@@ -203,7 +212,7 @@ Gửi `Authorization: Bearer <accessToken>` khi gọi API được bảo vệ. �
 curl -H "Authorization: Bearer <accessToken>" http://localhost:3000/api/auth/me
 ```
 
-`GET /api/auth/me` chỉ trả về `{ accountNo, email, role, exp }` của tài khoản trong phiên, cùng cấu trúc với trường `user` khi đăng nhập. Khi tải lại trang với Access Token còn hạn, frontend gọi API này để cập nhật email và vai trò trong Auth Store trước khi hiển thị Dashboard. Nếu Access Token đã hết hạn, frontend lấy `user` từ phản hồi của `POST /api/auth/refresh-token`.
+`GET /api/auth/me` chỉ trả về `{ accountNo, email, role, exp }` của tài khoản trong phiên, cùng cấu trúc với trường `user` khi đăng nhập. Frontend có thể gọi API này khi Access Token còn trong bộ nhớ. Sau khi tải lại trang, frontend lấy `user` từ phản hồi của `POST /api/auth/refresh-token`.
 
 Mỗi lần đăng nhập tạo một phiên riêng có thời hạn theo `JWT_REFRESH_EXPIRES_IN`. Với mỗi yêu cầu, `JwtStrategy` kiểm tra chữ ký HS256, thời hạn, loại token và phiên thuộc đúng tài khoản. Guard dùng vai trò hiện tại trong MySQL nên việc khóa tài khoản hoặc đổi quyền có hiệu lực từ yêu cầu tiếp theo.
 
@@ -235,6 +244,7 @@ export class ReportsController {
 - API chỉ cần đăng nhập dùng `@UseGuards(JwtAuthGuard)`. `@CurrentUser()` trả về `accountNo`, `email`, `role` và `exp`.
 - Khi giới hạn quyền, đặt `JwtAuthGuard` trước `RolesGuard`. Người dùng cần có một trong các vai trò ghi trong `@Roles(...)`. Kể cả `QUAN_TRI` cũng cần được liệt kê nếu được phép truy cập.
 - `@Roles` ở phương thức thay thế danh sách trên controller. [DepartmentsController](backend/src/features/departments/departments.controller.ts) đặt quyền mặc định cho `QUAN_TRI` và mở quyền đọc cho cả bốn vai trò.
+- [InternshipProgramsController](backend/src/features/internship-programs/internship-programs.controller.ts) chỉ cho phép tài khoản `HR` tạo chương trình thực tập. API trả 401 khi thiếu xác thực và 403 khi sai vai trò.
 
 ## 4. Kiểm thử và build
 
