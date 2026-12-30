@@ -87,7 +87,36 @@ npm run dev:frontend
 | [`GET /api/health`](http://localhost:3000/api/health) | HTTP 200 nếu API đang chạy |
 | [`GET /api/health/db`](http://localhost:3000/api/health/db) | HTTP 200 nếu kết nối MySQL thành công, HTTP 503 nếu không kết nối được |
 
-Khi đăng nhập, `user.accountNo` là ID tài khoản dạng chuỗi, `user.email` là email đã lưu, `user.role` là mảng chứa mã vai trò trong `vai_tro` và `user.exp` là thời điểm JWT hết hạn (Unix giây). API trả HTTP 400 nếu dữ liệu sai định dạng hoặc có trường thừa, 401 nếu sai thông tin đăng nhập và 403 nếu mật khẩu đúng nhưng tài khoản bị khóa.
+### Đăng nhập
+
+`POST /api/auth/login` nhận JSON gồm `email` (tối đa 150 ký tự sau khi bỏ khoảng trắng ở hai đầu) và `password` (ít nhất 6 ký tự, tối đa 72 byte UTF-8). API phân biệt dấu trong email và bỏ qua khác biệt chữ hoa, chữ thường. Frontend tự xử lý tùy chọn ghi nhớ đăng nhập.
+
+Ví dụ phản hồi HTTP 200 với tài khoản người hướng dẫn
+
+```json
+{
+  "accessToken": "<JWT>",
+  "user": {
+    "accountNo": "7",
+    "email": "mentor@example.test",
+    "role": ["MENTOR"],
+    "exp": 1800000000
+  }
+}
+```
+
+`user.accountNo` là ID tài khoản dạng chuỗi, `user.email` là email đã lưu, `user.role` chứa mã vai trò trong `vai_tro` và `user.exp` là thời điểm JWT hết hạn (Unix giây). JWT chứa `sub` trùng với `accountNo`, `role`, `iat` và `exp`.
+
+| HTTP | Trường hợp |
+|---|---|
+| 400 | Dữ liệu sai định dạng, thiếu hoặc thừa trường. |
+| 401 | Email hoặc mật khẩu không chính xác. |
+| 403 | Mật khẩu đúng nhưng tài khoản bị khóa hoặc chưa được cấp vai trò. |
+| 429 | Vượt giới hạn đăng nhập. Header `Retry-After` và trường `message` cho biết số giây cần chờ. |
+
+API đếm các yêu cầu vượt qua kiểm tra DTO trong từng khoảng 60 giây tính từ lần thử đầu tiên. Mỗi email được thử tối đa 5 lần. Đăng nhập thành công đặt lại bộ đếm của email. Mỗi IP được gửi tối đa 30 yêu cầu trong 60 giây, kể cả khi đăng nhập thành công.
+
+Bộ đếm nằm trong bộ nhớ từng tiến trình backend và được xóa khi khởi động lại. Khi chạy nhiều tiến trình, cần dùng kho lưu trữ chung nếu muốn áp dụng cùng một giới hạn trên toàn hệ thống.
 
 ## 4. Kiểm thử và build
 
