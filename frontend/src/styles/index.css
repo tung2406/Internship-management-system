@@ -11,6 +11,10 @@
   body {
     @apply min-h-svh w-full bg-background font-inter text-foreground antialiased;
   }
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
 }
 
 ::view-transition-old(root),
@@ -49,27 +53,10 @@
 
 .theme-ripple-ring {
   position: fixed;
-  border-radius: 9999px;
   pointer-events: none;
   transform: translate(-50%, -50%);
   view-transition-name: theme-ripple-ring;
-  will-change: width, height, opacity;
-}
-
-.theme-ripple-ring--light {
-  border: 2px solid rgba(255, 255, 255, 0.85);
-  box-shadow:
-    0 0 28px 10px rgba(255, 255, 255, 0.45),
-    0 0 56px 20px rgba(186, 230, 253, 0.35),
-    inset 0 0 24px 8px rgba(186, 230, 253, 0.28);
-}
-
-.theme-ripple-ring--dark {
-  border: 2px solid rgba(186, 230, 253, 0.7);
-  box-shadow:
-    0 0 28px 10px rgba(147, 197, 253, 0.35),
-    0 0 60px 22px rgba(99, 102, 241, 0.28),
-    inset 0 0 24px 8px rgba(129, 140, 248, 0.22);
+  will-change: transform, opacity;
 }
 
 @keyframes theme-switch-bounce {
@@ -89,4 +76,51 @@
 
 .animate-theme-bounce {
   animation: theme-switch-bounce 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes stagger-in {
+  0% {
+    opacity: 0;
+    transform: translate(-10px, 8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+}
+
+.animate-stagger-in {
+  animation: stagger-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--stagger, 0) * 55ms);
+}
+
+html[data-intro-playing='true'] .animate-stagger-in {
+  animation-play-state: paused;
+  opacity: 0;
+}
+
+@keyframes btn-error-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-3px);
+  }
+  40%,
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+.animate-btn-shake {
+  animation: btn-error-shake 280ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-stagger-in,
+  .animate-btn-shake {
+    animation: none;
+  }
 }
