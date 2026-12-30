@@ -1,7 +1,8 @@
 const assert = require('node:assert/strict')
 const { createHash, randomBytes, randomUUID } = require('node:crypto')
 const { before, beforeEach, afterEach, test } = require('node:test')
-const { Controller, Get, Module, UseGuards, ValidationPipe } = require('@nestjs/common')
+const { Controller, Get, Module, UseGuards } = require('@nestjs/common')
+const { ApiValidationPipe } = require('../dist/shared/api-validation.pipe.js')
 const { ConfigService } = require('@nestjs/config')
 const { NestFactory } = require('@nestjs/core')
 const { JwtModule, JwtService } = require('@nestjs/jwt')
@@ -208,9 +209,7 @@ beforeEach(async () => {
   sessions.clear()
   app = await NestFactory.create(TestModule, { logger: false })
   app.setGlobalPrefix('api')
-  app.useGlobalPipes(
-    new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }),
-  )
+  app.useGlobalPipes(new ApiValidationPipe())
   await app.listen(0, '127.0.0.1')
   baseUrl = await app.getUrl()
 })
@@ -616,6 +615,7 @@ test('POST /api/auth/register rejects client-supplied roles and account status',
   ]) {
     const response = await register({ ...registration, ...changes })
     assert.equal(response.status, 400)
+    assert.deepEqual((await response.json()).message, ['Dữ liệu chứa trường không được phép.'])
     assert.equal(response.headers.get('set-cookie'), null)
   }
   assert.equal(create.mock.callCount(), 0)
