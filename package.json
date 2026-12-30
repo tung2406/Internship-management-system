@@ -15,5 +15,11 @@
     "build": "npm run build -w backend && npm run build -w frontend",
     "start:backend": "npm run start -w backend",
     "test": "npm run test -w backend"
+  },
+  "dependencies": {
+    "bcrypt": "^6.0.0"
+  },
+  "devDependencies": {
+    "@types/bcrypt": "^6.0.0"
   }
 }

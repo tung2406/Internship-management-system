@@ -1,0 +1,125 @@
+TAP version 13
+# Subtest: rejects a future birth date before querying the repository
+ok 1 - rejects a future birth date before querying the repository
+  ---
+  duration_ms: 2.3556
+  type: 'test'
+  ...
+# Subtest: returns not found when the requested role does not exist
+ok 2 - returns not found when the requested role does not exist
+  ---
+  duration_ms: 0.4327
+  type: 'test'
+  ...
+# Subtest: returns conflict for an existing email and does not continue to save
+ok 3 - returns conflict for an existing email and does not continue to save
+  ---
+  duration_ms: 0.2969
+  type: 'test'
+  ...
+# Subtest: returns conflict for an existing citizen ID and does not save
+ok 4 - returns conflict for an existing citizen ID and does not save
+  ---
+  duration_ms: 0.2546
+  type: 'test'
+  ...
+# Subtest: creates a valid account with optional values defaulted to null
+ok 5 - creates a valid account with optional values defaulted to null
+  ---
+  duration_ms: 146.1357
+  type: 'test'
+  ...
+# Subtest: creates an account with optional profile fields supplied
+ok 6 - creates an account with optional profile fields supplied
+  ---
+  duration_ms: 70.4309
+  type: 'test'
+  ...
+# Subtest: accepts the required fields and returns HTTP 201
+ok 7 - accepts the required fields and returns HTTP 201
+  ---
+  duration_ms: 95.4736
+  type: 'test'
+  ...
+# Subtest: accepts all optional fields when valid
+ok 8 - accepts all optional fields when valid
+  ---
+  duration_ms: 6.2284
+  type: 'test'
+  ...
+# Subtest: rejects each missing required field
+    # Subtest: email
+    ok 1 - email
+      ---
+      duration_ms: 5.2001
+      type: 'test'
+      ...
+    # Subtest: mat_khau
+    ok 2 - mat_khau
+      ---
+      duration_ms: 3.066
+      type: 'test'
+      ...
+    # Subtest: ho_ten
+    ok 3 - ho_ten
+      ---
+      duration_ms: 4.3709
+      type: 'test'
+      ...
+    # Subtest: id_vai_tro
+    ok 4 - id_vai_tro
+      ---
+      duration_ms: 5.189
+      type: 'test'
+      ...
+    1..4
+ok 9 - rejects each missing required field
+  ---
+  duration_ms: 18.7832
+  type: 'test'
+  ...
+# Subtest: rejects invalid email, password, name, and role ID
+ok 10 - rejects invalid email, password, name, and role ID
+  ---
+  duration_ms: 22.3536
+  type: 'test'
+  ...
+# Subtest: rejects invalid optional field values and fields not in the DTO
+ok 11 - rejects invalid optional field values and fields not in the DTO
+  ---
+  duration_ms: 18.0646
+  type: 'test'
+  ...
+# Subtest: does not call the service for invalid request bodies
+ok 12 - does not call the service for invalid request bodies
+  ---
+  duration_ms: 2.2441
+  type: 'test'
+  ...
+# Subtest: GET /api/health reports that the API is running
+ok 13 - GET /api/health reports that the API is running
+  ---
+  duration_ms: 73.2831
+  type: 'test'
+  ...
+# Subtest: GET /api/health/db reports a successful MySQL connection
+ok 14 - GET /api/health/db reports a successful MySQL connection
+  ---
+  duration_ms: 4.7985
+  type: 'test'
+  ...
+# Subtest: GET /api/health/db returns 503 when MySQL is unavailable
+ok 15 - GET /api/health/db returns 503 when MySQL is unavailable
+  ---
+  duration_ms: 5.839
+  type: 'test'
+  ...
+1..15
+# tests 19
+# suites 0
+# pass 19
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1271.471
