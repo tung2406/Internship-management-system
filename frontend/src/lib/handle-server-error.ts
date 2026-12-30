@@ -1,29 +1,43 @@
 import { AxiosError } from 'axios'
 import { toast } from 'sonner'
 
-export function handleServerError(error: unknown) {
-  if (import.meta.env.DEV) {
-    // eslint-disable-next-line no-console
-    console.log(error)
-  }
-
-  let errMsg = 'Something went wrong!'
-
+export function getServerErrorMessage(
+  error: unknown,
+  fallback: string = 'Đã xảy ra lỗi. Vui lòng thử lại.'
+): string {
   if (
     error &&
     typeof error === 'object' &&
     'status' in error &&
     Number(error.status) === 204
   ) {
-    errMsg = 'No content.'
+    return 'Không có dữ liệu trả về.'
   }
 
   if (error instanceof AxiosError) {
-    const title = error.response?.data?.title
-    if (typeof title === 'string' && title.length > 0) {
-      errMsg = title
+    if (!error.response) {
+      return 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra mạng và thử lại.'
+    }
+
+    const data = error.response.data as
+      | { title?: unknown; message?: unknown }
+      | undefined
+    if (typeof data?.title === 'string' && data.title.length > 0) {
+      return data.title
+    }
+    if (typeof data?.message === 'string' && data.message.length > 0) {
+      return data.message
     }
   }
 
-  toast.error(errMsg)
+  return fallback
+}
+
+export function handleServerError(error: unknown) {
+  if (import.meta.env.DEV) {
+    // eslint-disable-next-line no-console
+    console.log(error)
+  }
+
+  toast.error(getServerErrorMessage(error))
 }

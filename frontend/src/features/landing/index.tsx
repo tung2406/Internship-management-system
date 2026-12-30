@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import {
   ArrowRight,
@@ -191,8 +192,8 @@ export function LandingPage() {
 
             <div className='flex items-center gap-2'>
               <ThemeSwitch />
-              <Button variant='ghost' className='hidden sm:inline-flex'>
-                Đăng nhập
+              <Button variant='ghost' asChild>
+                <Link to='/sign-in'>Đăng nhập</Link>
               </Button>
               <Button className='bg-brand-strong text-brand-foreground hover:bg-brand-strong-hover'>
                 Đăng ký
