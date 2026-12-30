@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteRouteImport } from './routes/admin/route'
 import { Route as DashboardRouteRouteImport } from './routes/dashboard/route'
 import { Route as DepartmentsRouteImport } from './routes/departments'
+import { Route as HrRouteRouteImport } from './routes/hr/route'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as authForgotPasswordRouteImport } from './routes/(auth)/forgot-password'
 import { Route as authSignInRouteImport } from './routes/(auth)/sign-in'
@@ -20,6 +21,7 @@ import { Route as authSignUpRouteImport } from './routes/(auth)/sign-up'
 import { Route as AdminAccountsRouteImport } from './routes/admin/accounts'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as ErrorCodeRouteImport } from './routes/error/$code'
+import { Route as HrProgramsRouteImport } from './routes/hr/programs'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -39,6 +41,11 @@ const DashboardRouteRoute = DashboardRouteRouteImport.update({
 const DepartmentsRoute = DepartmentsRouteImport.update({
   id: '/departments',
   path: '/departments',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HrRouteRoute = HrRouteRouteImport.update({
+  id: '/hr',
+  path: '/hr',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProfileRoute = ProfileRouteImport.update({
@@ -76,11 +83,17 @@ const ErrorCodeRoute = ErrorCodeRouteImport.update({
   path: '/error/$code',
   getParentRoute: () => rootRouteImport,
 } as any)
+const HrProgramsRoute = HrProgramsRouteImport.update({
+  id: '/programs',
+  path: '/programs',
+  getParentRoute: () => HrRouteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteRouteWithChildren
   '/dashboard': typeof DashboardRouteRouteWithChildren
+  '/hr': typeof HrRouteRouteWithChildren
   '/departments': typeof DepartmentsRoute
   '/profile': typeof ProfileRoute
   '/forgot-password': typeof authForgotPasswordRoute
@@ -88,11 +101,13 @@ export interface FileRoutesByFullPath {
   '/sign-up': typeof authSignUpRoute
   '/admin/accounts': typeof AdminAccountsRoute
   '/error/$code': typeof ErrorCodeRoute
+  '/hr/programs': typeof HrProgramsRoute
   '/dashboard/': typeof DashboardIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteRouteWithChildren
+  '/hr': typeof HrRouteRouteWithChildren
   '/departments': typeof DepartmentsRoute
   '/profile': typeof ProfileRoute
   '/forgot-password': typeof authForgotPasswordRoute
@@ -100,6 +115,7 @@ export interface FileRoutesByTo {
   '/sign-up': typeof authSignUpRoute
   '/admin/accounts': typeof AdminAccountsRoute
   '/error/$code': typeof ErrorCodeRoute
+  '/hr/programs': typeof HrProgramsRoute
   '/dashboard': typeof DashboardIndexRoute
 }
 export interface FileRoutesById {
@@ -107,6 +123,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteRouteWithChildren
   '/dashboard': typeof DashboardRouteRouteWithChildren
+  '/hr': typeof HrRouteRouteWithChildren
   '/departments': typeof DepartmentsRoute
   '/profile': typeof ProfileRoute
   '/(auth)/forgot-password': typeof authForgotPasswordRoute
@@ -114,6 +131,7 @@ export interface FileRoutesById {
   '/(auth)/sign-up': typeof authSignUpRoute
   '/admin/accounts': typeof AdminAccountsRoute
   '/error/$code': typeof ErrorCodeRoute
+  '/hr/programs': typeof HrProgramsRoute
   '/dashboard/': typeof DashboardIndexRoute
 }
 export interface FileRouteTypes {
@@ -122,6 +140,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/dashboard'
+    | '/hr'
     | '/departments'
     | '/profile'
     | '/forgot-password'
@@ -129,11 +148,13 @@ export interface FileRouteTypes {
     | '/sign-up'
     | '/admin/accounts'
     | '/error/$code'
+    | '/hr/programs'
     | '/dashboard/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/admin'
+    | '/hr'
     | '/departments'
     | '/profile'
     | '/forgot-password'
@@ -141,12 +162,14 @@ export interface FileRouteTypes {
     | '/sign-up'
     | '/admin/accounts'
     | '/error/$code'
+    | '/hr/programs'
     | '/dashboard'
   id:
     | '__root__'
     | '/'
     | '/admin'
     | '/dashboard'
+    | '/hr'
     | '/departments'
     | '/profile'
     | '/(auth)/forgot-password'
@@ -154,6 +177,7 @@ export interface FileRouteTypes {
     | '/(auth)/sign-up'
     | '/admin/accounts'
     | '/error/$code'
+    | '/hr/programs'
     | '/dashboard/'
   fileRoutesById: FileRoutesById
 }
@@ -161,6 +185,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRouteRoute: typeof AdminRouteRouteWithChildren
   DashboardRouteRoute: typeof DashboardRouteRouteWithChildren
+  HrRouteRoute: typeof HrRouteRouteWithChildren
   DepartmentsRoute: typeof DepartmentsRoute
   ProfileRoute: typeof ProfileRoute
   authForgotPasswordRoute: typeof authForgotPasswordRoute
@@ -197,6 +222,13 @@ declare module '@tanstack/react-router' {
       path: '/departments'
       fullPath: '/departments'
       preLoaderRoute: typeof DepartmentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/hr': {
+      id: '/hr'
+      path: '/hr'
+      fullPath: '/hr'
+      preLoaderRoute: typeof HrRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/profile': {
@@ -248,6 +280,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ErrorCodeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/hr/programs': {
+      id: '/hr/programs'
+      path: '/programs'
+      fullPath: '/hr/programs'
+      preLoaderRoute: typeof HrProgramsRouteImport
+      parentRoute: typeof HrRouteRoute
+    }
   }
 }
 
@@ -275,10 +314,22 @@ const DashboardRouteRouteWithChildren = DashboardRouteRoute._addFileChildren(
   DashboardRouteRouteChildren,
 )
 
+interface HrRouteRouteChildren {
+  HrProgramsRoute: typeof HrProgramsRoute
+}
+
+const HrRouteRouteChildren: HrRouteRouteChildren = {
+  HrProgramsRoute: HrProgramsRoute,
+}
+
+const HrRouteRouteWithChildren =
+  HrRouteRoute._addFileChildren(HrRouteRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRouteRoute: AdminRouteRouteWithChildren,
   DashboardRouteRoute: DashboardRouteRouteWithChildren,
+  HrRouteRoute: HrRouteRouteWithChildren,
   DepartmentsRoute: DepartmentsRoute,
   ProfileRoute: ProfileRoute,
   authForgotPasswordRoute: authForgotPasswordRoute,
