@@ -10,8 +10,8 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as authSignInRouteImport } from './routes/(auth)/sign-in'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
-import { Route as ComponentsRouteImport } from './routes/components'
 import { Route as AuthenticatedAdminAccountsRouteImport } from './routes/_authenticated/admin/accounts'
 
 const IndexRoute = IndexRouteImport.update({
@@ -19,13 +19,13 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
-  id: '/_authenticated',
+const authSignInRoute = authSignInRouteImport.update({
+  id: '/(auth)/sign-in',
+  path: '/sign-in',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ComponentsRoute = ComponentsRouteImport.update({
-  id: '/components',
-  path: '/components',
+const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
+  id: '/_authenticated',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedAdminAccountsRoute =
@@ -37,38 +37,38 @@ const AuthenticatedAdminAccountsRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/components': typeof ComponentsRoute
+  '/sign-in': typeof authSignInRoute
   '/admin/accounts': typeof AuthenticatedAdminAccountsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/components': typeof ComponentsRoute
+  '/sign-in': typeof authSignInRoute
   '/admin/accounts': typeof AuthenticatedAdminAccountsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/(auth)/sign-in': typeof authSignInRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
-  '/components': typeof ComponentsRoute
   '/_authenticated/admin/accounts': typeof AuthenticatedAdminAccountsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/components' | '/admin/accounts'
+  fullPaths: '/' | '/sign-in' | '/admin/accounts'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/components' | '/admin/accounts'
+  to: '/' | '/sign-in' | '/admin/accounts'
   id:
     | '__root__'
     | '/'
+    | '/(auth)/sign-in'
     | '/_authenticated'
-    | '/components'
     | '/_authenticated/admin/accounts'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  authSignInRoute: typeof authSignInRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
-  ComponentsRoute: typeof ComponentsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -80,18 +80,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/(auth)/sign-in': {
+      id: '/(auth)/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof authSignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated': {
       id: '/_authenticated'
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AuthenticatedRouteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/components': {
-      id: '/components'
-      path: '/components'
-      fullPath: '/components'
-      preLoaderRoute: typeof ComponentsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/admin/accounts': {
@@ -117,8 +117,8 @@ const AuthenticatedRouteRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  authSignInRoute: authSignInRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
-  ComponentsRoute: ComponentsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
