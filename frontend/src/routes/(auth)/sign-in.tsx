@@ -11,15 +11,14 @@ const searchSchema = z.object({
 export const Route = createFileRoute('/(auth)/sign-in')({
   validateSearch: searchSchema,
   beforeLoad: ({ search }) => {
-    const token = useAuthStore.getState().auth.accessToken
-    if (token) {
-      throw redirect({ href: getSafeRedirectPath(search.redirect) })
+    const redirectTo = getSafeRedirectPath(search.redirect, '/dashboard')
+    if (useAuthStore.getState().auth.accessToken) {
+      throw redirect({ href: redirectTo })
     }
+    return { redirectTo }
   },
-  component: SignInRoute,
+  component: function SignInRoute() {
+    const { redirectTo } = Route.useRouteContext()
+    return <SignIn redirectTo={redirectTo} />
+  },
 })
-
-function SignInRoute() {
-  const { redirect: redirectTo } = Route.useSearch()
-  return <SignIn redirectTo={redirectTo} />
-}

@@ -24,8 +24,8 @@
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
   --brand: #0099ff;
-  --brand-strong: #006bb3;
-  --brand-strong-hover: #005799;
+  --brand-strong: #0099ff;
+  --brand-strong-hover: #0082db;
   --brand-foreground: #ffffff;
 
   --sidebar: var(--background);
@@ -58,9 +58,9 @@
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.551 0.027 264.364);
   --brand: #0099ff;
-  --brand-strong: #66c2ff;
-  --brand-strong-hover: #8fd1ff;
-  --brand-foreground: #082f49;
+  --brand-strong: #0099ff;
+  --brand-strong-hover: #29a8ff;
+  --brand-foreground: #ffffff;
 }
 
 @theme inline {

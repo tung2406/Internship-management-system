@@ -67,7 +67,7 @@ export function ProfileDropdown({ variant = 'compact' }: ProfileDropdownProps) {
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
             <DropdownMenuItem asChild>
-              <Link to='/'>Hồ sơ</Link>
+              <Link to='/profile'>Hồ sơ</Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
               <Link to='/'>Thanh toán</Link>
