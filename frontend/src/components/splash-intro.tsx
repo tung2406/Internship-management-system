@@ -110,11 +110,24 @@ export function SplashIntro() {
       if (cancelled) return
 
       const target = document.querySelector<HTMLElement>('[data-brand-logo]')
-      const targetRect = target?.getBoundingClientRect()
+      const visibleImg = target
+        ? Array.from(target.querySelectorAll<HTMLImageElement>('img')).find(
+            img => img.getBoundingClientRect().width > 0
+          )
+        : undefined
+      const targetRect =
+        visibleImg?.getBoundingClientRect() ?? target?.getBoundingClientRect()
       const logoRect = logo.getBoundingClientRect()
 
+      // Square compact mark uses true center; wide horizontal logo aligns with its leading mark
+      const isCompactMark = targetRect
+        ? targetRect.width <= targetRect.height * 1.3
+        : true
       const destCenterX = targetRect
-        ? targetRect.left + Math.min(targetRect.width, 32) / 2
+        ? targetRect.left +
+          (isCompactMark
+            ? targetRect.width / 2
+            : Math.min(targetRect.width, targetRect.height) / 2)
         : 32
       const destCenterY = targetRect
         ? targetRect.top + targetRect.height / 2
