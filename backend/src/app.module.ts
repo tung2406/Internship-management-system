@@ -5,6 +5,7 @@ import { AccountsApiModule } from './features/accounts/accounts-api.module'
 import { AuthModule } from './features/auth/auth.module'
 import { DepartmentsModule } from './features/departments/departments.module'
 import { InternshipProgramsModule } from './features/internship-programs/internship-programs.module'
+import { ProfileModule } from './features/profile/profile.module'
 import { HealthModule } from './health/health.module'
 
 @Module({
@@ -16,6 +17,7 @@ import { HealthModule } from './health/health.module'
     AccountsApiModule,
     DepartmentsModule,
     InternshipProgramsModule,
+    ProfileModule,
   ],
 })
 export class AppModule {}
