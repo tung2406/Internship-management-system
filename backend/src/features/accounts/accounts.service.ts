@@ -1,8 +1,8 @@
 import { Injectable, OnModuleInit } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { InjectRepository } from '@nestjs/typeorm'
-import { isEmail, minLength } from 'class-validator'
 import { Repository } from 'typeorm'
+import { authFields } from '../../shared/auth-validation'
 import { hashPassword } from '../../shared/password'
 import type { LoginSession } from '../auth/entities/login-session.entity'
 import { Account } from './entities/account.entity'
@@ -84,13 +84,19 @@ export class AccountsService implements OnModuleInit {
     }
     if (await this.accounts.existsBy({ roleId: role.id })) return
 
-    if (!email || !isEmail(email) || email.length > 150 || !password || !minLength(password, 6)) {
-      throw new Error('Set a valid ADMIN_EMAIL and an ADMIN_PASSWORD of at least 6 characters.')
-    }
-    if (await this.findByEmail(email)) {
+    const adminEmail = authFields.email.safeParse(email)
+    const adminPassword = authFields.newPassword.safeParse(password)
+    if (!adminEmail.success) throw new Error(`ADMIN_EMAIL: ${adminEmail.error.issues[0].message}`)
+    if (!adminPassword.success) throw new Error(`ADMIN_PASSWORD: ${adminPassword.error.issues[0].message}`)
+    if (await this.findByEmail(adminEmail.data)) {
       throw new Error('ADMIN_EMAIL is already used by another account.')
     }
 
-    await this.create({ email, password, fullName: 'Quản trị viên', roleId: role.id })
+    await this.create({
+      email: adminEmail.data,
+      password: adminPassword.data,
+      fullName: 'Quản trị viên',
+      roleId: role.id,
+    })
   }
 }
