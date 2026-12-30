@@ -16,6 +16,7 @@ import { Route as DepartmentsRouteImport } from './routes/departments'
 import { Route as HrRouteRouteImport } from './routes/hr/route'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as authForgotPasswordRouteImport } from './routes/(auth)/forgot-password'
+import { Route as authResetPasswordRouteImport } from './routes/(auth)/reset-password'
 import { Route as authSignInRouteImport } from './routes/(auth)/sign-in'
 import { Route as authSignUpRouteImport } from './routes/(auth)/sign-up'
 import { Route as AdminAccountsRouteImport } from './routes/admin/accounts'
@@ -58,6 +59,11 @@ const authForgotPasswordRoute = authForgotPasswordRouteImport.update({
   path: '/forgot-password',
   getParentRoute: () => rootRouteImport,
 } as any)
+const authResetPasswordRoute = authResetPasswordRouteImport.update({
+  id: '/(auth)/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const authSignInRoute = authSignInRouteImport.update({
   id: '/(auth)/sign-in',
   path: '/sign-in',
@@ -97,6 +103,7 @@ export interface FileRoutesByFullPath {
   '/departments': typeof DepartmentsRoute
   '/profile': typeof ProfileRoute
   '/forgot-password': typeof authForgotPasswordRoute
+  '/reset-password': typeof authResetPasswordRoute
   '/sign-in': typeof authSignInRoute
   '/sign-up': typeof authSignUpRoute
   '/admin/accounts': typeof AdminAccountsRoute
@@ -111,6 +118,7 @@ export interface FileRoutesByTo {
   '/departments': typeof DepartmentsRoute
   '/profile': typeof ProfileRoute
   '/forgot-password': typeof authForgotPasswordRoute
+  '/reset-password': typeof authResetPasswordRoute
   '/sign-in': typeof authSignInRoute
   '/sign-up': typeof authSignUpRoute
   '/admin/accounts': typeof AdminAccountsRoute
@@ -127,6 +135,7 @@ export interface FileRoutesById {
   '/departments': typeof DepartmentsRoute
   '/profile': typeof ProfileRoute
   '/(auth)/forgot-password': typeof authForgotPasswordRoute
+  '/(auth)/reset-password': typeof authResetPasswordRoute
   '/(auth)/sign-in': typeof authSignInRoute
   '/(auth)/sign-up': typeof authSignUpRoute
   '/admin/accounts': typeof AdminAccountsRoute
@@ -144,6 +153,7 @@ export interface FileRouteTypes {
     | '/departments'
     | '/profile'
     | '/forgot-password'
+    | '/reset-password'
     | '/sign-in'
     | '/sign-up'
     | '/admin/accounts'
@@ -158,6 +168,7 @@ export interface FileRouteTypes {
     | '/departments'
     | '/profile'
     | '/forgot-password'
+    | '/reset-password'
     | '/sign-in'
     | '/sign-up'
     | '/admin/accounts'
@@ -173,6 +184,7 @@ export interface FileRouteTypes {
     | '/departments'
     | '/profile'
     | '/(auth)/forgot-password'
+    | '/(auth)/reset-password'
     | '/(auth)/sign-in'
     | '/(auth)/sign-up'
     | '/admin/accounts'
@@ -189,6 +201,7 @@ export interface RootRouteChildren {
   DepartmentsRoute: typeof DepartmentsRoute
   ProfileRoute: typeof ProfileRoute
   authForgotPasswordRoute: typeof authForgotPasswordRoute
+  authResetPasswordRoute: typeof authResetPasswordRoute
   authSignInRoute: typeof authSignInRoute
   authSignUpRoute: typeof authSignUpRoute
   ErrorCodeRoute: typeof ErrorCodeRoute
@@ -243,6 +256,13 @@ declare module '@tanstack/react-router' {
       path: '/forgot-password'
       fullPath: '/forgot-password'
       preLoaderRoute: typeof authForgotPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(auth)/reset-password': {
+      id: '/(auth)/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof authResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/(auth)/sign-in': {
@@ -333,6 +353,7 @@ const rootRouteChildren: RootRouteChildren = {
   DepartmentsRoute: DepartmentsRoute,
   ProfileRoute: ProfileRoute,
   authForgotPasswordRoute: authForgotPasswordRoute,
+  authResetPasswordRoute: authResetPasswordRoute,
   authSignInRoute: authSignInRoute,
   authSignUpRoute: authSignUpRoute,
   ErrorCodeRoute: ErrorCodeRoute,

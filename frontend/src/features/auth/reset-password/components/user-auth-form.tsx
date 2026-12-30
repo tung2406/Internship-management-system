@@ -1,0 +1,90 @@
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useMutation } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
+import { AlertCircle } from 'lucide-react'
+import { useForm } from 'react-hook-form'
+import { toast } from 'sonner'
+import { PasswordInput } from '@/components/password-input'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from '@/components/ui/form'
+import { resetPasswordApi } from '@/lib/api-client'
+import { getServerErrorMessage } from '@/lib/handle-server-error'
+import { useAuthStore } from '@/stores/auth-store'
+import {
+  resetPasswordSchema,
+  type ResetPasswordFormValues,
+} from '../data/schema'
+
+export function UserAuthForm({ token }: { token: string }) {
+  const navigate = useNavigate()
+  const form = useForm<ResetPasswordFormValues>({
+    resolver: zodResolver(resetPasswordSchema),
+    defaultValues: { newPassword: '', confirmPassword: '' },
+  })
+  const { mutate, isPending, error } = useMutation({
+    mutationFn: ({ newPassword }: ResetPasswordFormValues) =>
+      resetPasswordApi({ token, newPassword }),
+    onSuccess: ({ message }) => {
+      toast.success(message)
+      // Reload to recheck a saved session, which may belong to another account.
+      if (useAuthStore.getState().auth.accessToken) {
+        window.location.replace('/sign-in')
+        return
+      }
+      navigate({ to: '/sign-in', replace: true })
+    },
+  })
+
+  return (
+    <Form {...form}>
+      <form
+        onSubmit={form.handleSubmit(values => mutate(values))}
+        className='grid gap-4'
+        noValidate
+      >
+        {error && (
+          <Alert variant='destructive'>
+            <AlertCircle className='size-4' />
+            <AlertDescription>{getServerErrorMessage(error)}</AlertDescription>
+          </Alert>
+        )}
+        {(['newPassword', 'confirmPassword'] as const).map(name => (
+          <FormField
+            key={name}
+            control={form.control}
+            name={name}
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>
+                  {name === 'newPassword'
+                    ? 'Mật khẩu mới'
+                    : 'Xác nhận mật khẩu mới'}
+                </FormLabel>
+                <FormControl>
+                  <PasswordInput
+                    autoComplete='new-password'
+                    placeholder='••••••••'
+                    disabled={isPending}
+                    {...field}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        ))}
+        <Button type='submit' loading={isPending} loadingText='Đang đặt lại...'>
+          Đặt lại mật khẩu
+        </Button>
+      </form>
+    </Form>
+  )
+}

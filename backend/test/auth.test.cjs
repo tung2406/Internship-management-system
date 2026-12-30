@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict')
-const { randomBytes, randomUUID } = require('node:crypto')
+const { createHash, randomBytes, randomUUID } = require('node:crypto')
 const { before, beforeEach, afterEach, test } = require('node:test')
 const { Module, ValidationPipe } = require('@nestjs/common')
 const { ConfigService } = require('@nestjs/config')
@@ -8,12 +8,15 @@ const { JwtModule, JwtService } = require('@nestjs/jwt')
 const { getRepositoryToken } = require('@nestjs/typeorm')
 const { QueryFailedError } = require('typeorm')
 const { AccountsService } = require('../dist/features/accounts/accounts.service.js')
+const { Account } = require('../dist/features/accounts/entities/account.entity.js')
 const { JwtStrategy } = require('../dist/features/auth/index.js')
 const { AuthController } = require('../dist/features/auth/auth.controller.js')
 const { AuthService } = require('../dist/features/auth/auth.service.js')
 const { LoginSession } = require('../dist/features/auth/entities/login-session.entity.js')
+const { PasswordReset } = require('../dist/features/auth/entities/password-reset.entity.js')
+const { PasswordResetMailer } = require('../dist/features/auth/password-reset-mailer.js')
 const { JwtConfig } = require('../dist/features/auth/jwt.config.js')
-const { LoginRateLimiter } = require('../dist/features/auth/login-rate-limiter.js')
+const { LoginRateLimiter, PasswordRecoveryRateLimiter } = require('../dist/features/auth/login-rate-limiter.js')
 const { DepartmentsController } = require('../dist/features/departments/departments.controller.js')
 const { DepartmentsService } = require('../dist/features/departments/departments.service.js')
 const { hashPassword } = require('../dist/shared/password.js')
@@ -25,11 +28,26 @@ const account = { id: 7, email, status: 'HOAT_DONG', role: { name: 'MENTOR' } }
 const internRole = { id: 12, name: 'THUC_TAP_SINH' }
 const registration = { email: 'intern@example.test', password, fullName: 'Nguyễn Văn An' }
 let currentAccount
+let reset
+const emails = []
+const mailer = {
+  ensureConfigured() {},
+  async send(to, token, minutes) {
+    emails.push({ to, token, minutes })
+  },
+}
 const accountRepository = {
   findOneBy: async ({ email }) => email === currentAccount?.email ? currentAccount : null,
   findOne: async ({ where }) => {
     if (where.id) return where.id === currentAccount?.id ? currentAccount : null
+    if (where.status && where.status !== currentAccount?.status) return null
+    if (where.email.toLowerCase() === currentAccount?.email) return currentAccount
     return accountRepository.findOneBy(where)
+  },
+  update: async (where, changes) => {
+    if (Object.keys(where).some(key => currentAccount[key] !== where[key])) return { affected: 0 }
+    Object.assign(currentAccount, changes)
+    return { affected: 1 }
   },
   save: async input => {
     const role = input.roleId === internRole.id ? internRole : null
@@ -45,13 +63,22 @@ const accounts = new AccountsService(
 const sessions = new Map()
 const sessionRepository = {
   manager: {
-    async transaction(work) {
-      const before = structuredClone(sessions)
+    async transaction(isolationOrWork, work = isolationOrWork) {
+      const before = structuredClone({ sessions, currentAccount, reset })
       try {
-        return await work({ getRepository: () => sessionRepository })
+        return await work({
+          getRepository(entity) {
+            if (entity === Account) return accountRepository
+            if (entity === PasswordReset) return resetRepository
+            assert.equal(entity, LoginSession)
+            return sessionRepository
+          },
+        })
       } catch (error) {
+        currentAccount = before.currentAccount
+        reset = before.reset
         sessions.clear()
-        for (const [id, session] of before) sessions.set(id, session)
+        for (const [id, session] of before.sessions) sessions.set(id, session)
         throw error
       }
     },
@@ -63,10 +90,37 @@ const sessionRepository = {
     return { ...session, account: currentAccount }
   },
   update: async (where, changes) => {
+    if (!where.id) {
+      for (const session of sessions.values()) {
+        if (session.accountId === where.accountId && !session.revokedAt) Object.assign(session, changes)
+      }
+      return
+    }
     const session = sessions.get(where.id)
     if (!session || session.accountId !== where.accountId || session.revokedAt) return { affected: 0 }
     if (where.refreshTokenId && session.refreshTokenId !== where.refreshTokenId) return { affected: 0 }
     Object.assign(session, changes)
+    return { affected: 1 }
+  },
+}
+const resetRepository = {
+  manager: sessionRepository.manager,
+  async insert(input) {
+    reset = { id: randomUUID(), ...input }
+  },
+  async delete(where) {
+    if (!reset || reset.usedAt) return
+    if (where.tokenHash === reset.tokenHash || where.accountId === reset.accountId) reset = null
+  },
+  async findOne({ where }) {
+    if (!reset || reset.usedAt || reset.tokenHash !== where.tokenHash || reset.expiresAt <= where.expiresAt.value) return null
+    return { ...reset, account: { ...currentAccount } }
+  },
+  async update(where, changes) {
+    if (!reset || reset.usedAt || reset.id !== where.id || reset.expiresAt <= where.expiresAt.value) {
+      return { affected: 0 }
+    }
+    Object.assign(reset, changes)
     return { affected: 1 }
   },
 }
@@ -93,6 +147,9 @@ Module({
   providers: [
     AuthService,
     LoginRateLimiter,
+    PasswordRecoveryRateLimiter,
+    { provide: PasswordResetMailer, useValue: mailer },
+    { provide: getRepositoryToken(PasswordReset), useValue: resetRepository },
     JwtStrategy,
     JwtConfig,
     { provide: ConfigService, useValue: new ConfigService(settings) },
@@ -111,6 +168,8 @@ before(async () => {
 
 beforeEach(async () => {
   currentAccount = { ...account }
+  reset = null
+  emails.length = 0
   sessions.clear()
   app = await NestFactory.create(TestModule, { logger: false })
   app.setGlobalPrefix('api')
@@ -125,13 +184,17 @@ afterEach(async () => {
   await app?.close()
 })
 
-function register(body) {
-  return fetch(`${baseUrl}/api/auth/register`, {
+function postAuth(path, body) {
+  return fetch(`${baseUrl}/api/auth/${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
 }
+
+const register = body => postAuth('register', body)
+const forgotPassword = email => postAuth('forgot-password', { email })
+const resetPassword = (token, newPassword) => postAuth('reset-password', { token, newPassword })
 
 function login(body) {
   return fetch(`${baseUrl}/api/auth/login`, {
@@ -418,6 +481,165 @@ test('Registration cannot fall back to another role if the intern role is missin
   const create = context.mock.method(accounts, 'create')
   assert.equal((await register(registration)).status, 503)
   assert.equal(create.mock.callCount(), 0)
+})
+
+test('Forgot password returns the same response and sends a token only to the registered address', async context => {
+  const response = await forgotPassword(` ${email.toUpperCase()} `)
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('cache-control'), 'no-store')
+  const result = await response.json()
+  assert.deepEqual(Object.keys(result), ['message'])
+  assert.equal(emails.length, 1)
+  const { to, token, minutes } = emails[0]
+  assert.equal(to, email)
+  assert.match(token, /^[0-9a-f]{64}$/)
+  assert.equal(reset.tokenHash, createHash('sha256').update(token).digest('hex'))
+  assert.equal(reset.expiresAt - reset.createdAt, minutes * 60_000)
+  assert.equal(minutes, 15)
+  assert.ok(!JSON.stringify([reset, result]).includes(token))
+
+  const unknown = await forgotPassword('unknown@example.test')
+  currentAccount.status = 'KHOA'
+  const locked = await forgotPassword(email)
+  context.mock.method(accountRepository, 'findOne', async () => account)
+  const accented = await forgotPassword('méntor@example.test')
+  for (const other of [unknown, locked, accented]) {
+    assert.equal(other.status, response.status)
+    assert.deepEqual(await other.json(), result)
+  }
+  assert.equal(emails.length, 1)
+})
+
+test('The mailer uses the configured frontend and refuses incomplete or insecure production settings', async context => {
+  const config = {
+    NODE_ENV: 'production', FRONTEND_ORIGIN: 'https://app.example.test',
+    SMTP_HOST: 'smtp.example.test', SMTP_PORT: '587', SMTP_FROM: 'sender@example.test',
+    SMTP_USER: 'sender', SMTP_PASSWORD: 'test-password',
+  }
+  for (const change of [{ SMTP_HOST: '' }, { SMTP_PASSWORD: '' }, { FRONTEND_ORIGIN: origin }]) {
+    const invalid = new PasswordResetMailer(new ConfigService({ ...config, ...change }))
+    assert.throws(() => invalid.ensureConfigured(), error => error.getStatus() === 503)
+  }
+  const sender = new PasswordResetMailer(new ConfigService(config))
+  const send = context.mock.method(sender.ensureConfigured(), 'sendMail', async () => {})
+  const token = randomBytes(32).toString('hex')
+  await sender.send(email, token, 15)
+  const message = send.mock.calls[0].arguments[0]
+  assert.equal(message.to.address, email)
+  const link = `${config.FRONTEND_ORIGIN}/reset-password#token=${token}`
+  assert.ok(message.text.includes(link))
+  assert.ok(message.html.includes(`href="${link}"`))
+})
+
+test('A failed delivery invalidates its token without revealing the account', async context => {
+  context.mock.method(mailer, 'send', async () => { throw new Error('SMTP unavailable') })
+  const known = await forgotPassword(email)
+  const unknown = await forgotPassword('unknown@example.test')
+  assert.equal(known.status, 200)
+  assert.deepEqual(await known.json(), await unknown.json())
+  assert.equal(reset, null)
+})
+
+test('A delayed failure of the first email cannot invalidate a newer link', async context => {
+  let failFirst
+  const pending = new Promise((_, reject) => { failFirst = reject })
+  context.mock.method(mailer, 'send').mock.mockImplementationOnce(() => pending)
+  assert.equal((await forgotPassword(email)).status, 200)
+  assert.equal((await forgotPassword(email)).status, 200)
+  assert.equal(emails.length, 1)
+
+  failFirst(new Error('SMTP timeout'))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal((await resetPassword(emails[0].token, 'new-password')).status, 200)
+})
+
+test('Recovery DTOs reject malformed tokens, invalid credentials and extra fields', async () => {
+  for (const body of [{}, { email: 'invalid' }, { email, role: 'HR' }, { email: 'a\ud800@example.test' }]) {
+    assert.equal((await postAuth('forgot-password', body)).status, 400)
+  }
+  assert.equal(emails.length, 0)
+  await forgotPassword(email)
+  const { token } = emails[0]
+  for (const changes of [
+    { token: 'bad' }, { token: null }, { newPassword: 123456 }, { newPassword: 'short' },
+    { newPassword: 'á'.repeat(37) }, { newPassword: 'password\ud800' }, { accountId: 9 },
+  ]) {
+    const body = { token, newPassword: 'new-password', ...changes }
+    assert.equal((await postAuth('reset-password', body)).status, 400)
+  }
+  assert.equal(currentAccount.passwordHash, account.passwordHash)
+})
+
+test('Only the latest unexpired link works for an active account and a different password', async () => {
+  await forgotPassword(email)
+  await forgotPassword(email)
+  const [first, last] = emails
+  assert.notEqual(first.token, last.token)
+  assert.equal((await resetPassword(first.token, 'new-password')).status, 400)
+  assert.equal((await resetPassword(last.token, password)).status, 400)
+  currentAccount.status = 'KHOA'
+  assert.equal((await resetPassword(last.token, 'new-password')).status, 400)
+  currentAccount.status = 'HOAT_DONG'
+  reset.expiresAt = new Date(0)
+  assert.equal((await resetPassword(last.token, 'new-password')).status, 400)
+  assert.equal(currentAccount.passwordHash, account.passwordHash)
+  assert.ok(!reset.usedAt)
+})
+
+test('Only one concurrent reset succeeds and revokes all old access and refresh tokens for that account', async () => {
+  const first = await login({ email, password })
+  const second = await login({ email, password, rememberMe: true })
+  sessions.set('other', { accountId: 8 })
+  await forgotPassword(email)
+  const { token } = emails[0]
+  const results = await Promise.all([resetPassword(token, 'new-password'), resetPassword(token, 'new-password')])
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 400])
+  assert.ok(reset.usedAt instanceof Date)
+  assert.notEqual(currentAccount.passwordHash, 'new-password')
+  assert.equal((await resetPassword(token, 'another-password')).status, 400)
+  for (const signedIn of [first, second]) {
+    assert.equal((await request('auth/me', (await signedIn.json()).accessToken)).status, 401)
+    assert.equal((await refresh(readRefreshToken(signedIn))).status, 401)
+  }
+  assert.ok(!sessions.get('other').revokedAt)
+  assert.equal((await login({ email, password })).status, 401)
+  assert.equal((await login({ email, password: 'new-password' })).status, 200)
+})
+
+test('A reset rolls back the password and token if revoking sessions fails', async context => {
+  await forgotPassword(email)
+  context.mock.method(sessionRepository, 'update', async () => { throw new Error('database error') })
+  assert.equal((await resetPassword(emails[0].token, 'new-password')).status, 500)
+  assert.equal(currentAccount.passwordHash, account.passwordHash)
+  assert.ok(!reset.usedAt)
+})
+
+test('Login cannot open a session if the password changed during verification', async context => {
+  const stale = { ...currentAccount }
+  currentAccount.passwordHash = await hashPassword('new-password')
+  context.mock.method(accounts, 'findForLogin', async () => stale)
+  assert.equal((await login({ email, password })).status, 401)
+  assert.equal(sessions.size, 0)
+})
+
+test('Recovery limits apply to unknown emails and IPs separately from login', async context => {
+  let now = Date.now()
+  context.mock.method(Date, 'now', () => now)
+  const unknown = 'unknown@example.test'
+  for (let i = 0; i < 3; i++) assert.equal((await forgotPassword(unknown)).status, 200)
+  const blocked = await forgotPassword(` ${unknown.toUpperCase()} `)
+  assert.equal(blocked.status, 429)
+  assert.equal(blocked.headers.get('retry-after'), '900')
+  assert.equal((await login({ email: unknown, password })).status, 401)
+  now += 900_000
+  assert.equal((await forgotPassword(unknown)).status, 200)
+  const limiter = app.get(PasswordRecoveryRateLimiter)
+  for (let i = 0; i < 30; i++) {
+    assert.equal(limiter.consume('192.0.2.1', `user${i}@example.test`), 0)
+    assert.equal(limiter.consume('192.0.2.1'), 0)
+  }
+  assert.equal(limiter.consume('192.0.2.1', email), 60)
+  assert.equal(limiter.consume('192.0.2.1'), 60)
 })
 
 test('POST /api/auth/login returns a signed token and the frontend user fields for each role', async (context) => {
