@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
 import {
+  createTable,
   flexRender,
   getCoreRowModel,
-  useReactTable,
   type ColumnDef,
   type OnChangeFn,
   type PaginationState,
@@ -94,15 +94,24 @@ export function DepartmentsTable({
     ],
     [onEdit, onDelete]
   )
-  const table = useReactTable({
-    data: items,
-    columns,
-    getCoreRowModel: getCoreRowModel(),
-    manualPagination: true,
-    pageCount: Math.max(1, Math.ceil(total / pagination.pageSize)),
-    state: { pagination, columnVisibility: { actions: canManage } },
-    onPaginationChange,
-  })
+  // Pagination and permissions come from the parent. Build a new table when
+  // those inputs change so memoized children always see the current state.
+  const table = useMemo(() => {
+    const instance = createTable({
+      data: items,
+      columns,
+      getCoreRowModel: getCoreRowModel(),
+      manualPagination: true,
+      pageCount: Math.max(1, Math.ceil(total / pagination.pageSize)),
+      initialState: { pagination, columnVisibility: { actions: canManage } },
+      state: {},
+      onStateChange: () => {},
+      onPaginationChange,
+      renderFallbackValue: null,
+    })
+    instance.setOptions(options => ({ ...options, state: instance.initialState }))
+    return instance
+  }, [items, columns, total, pagination, canManage, onPaginationChange])
   return (
     <div className='space-y-4'>
       <div className='overflow-hidden rounded-xl border bg-card'>

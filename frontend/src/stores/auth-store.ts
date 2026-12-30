@@ -1,8 +1,9 @@
 import { create } from 'zustand'
-import { getDashboardRole, sameSession } from '@/lib/auth-session'
+import { getDashboardRole, readSessionId } from '@/lib/auth-session'
 import { getCookie, setCookie, removeCookie } from '@/lib/cookies'
 
-const ACCESS_TOKEN = 'thisisjustarandomstring'
+const SESSION_HINT = 'ims_session'
+const LEGACY_TOKEN = 'thisisjustarandomstring'
 
 export interface AuthUser {
   accountNo: string
@@ -16,6 +17,7 @@ interface AuthState {
     user: AuthUser | null
     setUser: (user: AuthUser | null) => void
     accessToken: string
+    sessionId: string
     rememberMe: boolean
     setAccessToken: (accessToken: string, remember?: boolean) => void
     resetAccessToken: () => void
@@ -23,36 +25,66 @@ interface AuthState {
   }
 }
 
-function getInitialSession() {
-  const cookieState = getCookie(ACCESS_TOKEN)
+// The hint identifies the expected session across tabs. Only the HttpOnly
+// refresh cookie can authenticate a reload. No bearer token is persisted.
+function saveSessionHint(sessionId: string, rememberMe: boolean) {
+  setCookie(
+    SESSION_HINT,
+    encodeURIComponent(JSON.stringify({ sessionId, rememberMe })),
+    rememberMe ? undefined : null
+  )
+}
+
+function getSessionHint() {
+  const cookieState = getCookie(SESSION_HINT)
   if (!cookieState) return null
   try {
     const saved = JSON.parse(decodeURIComponent(cookieState))
-    const accessToken = typeof saved === 'string' ? saved : saved?.accessToken
-    if (typeof accessToken === 'string' && accessToken) {
+    if (typeof saved?.sessionId === 'string' && saved.sessionId) {
       return {
-        accessToken,
+        sessionId: saved.sessionId,
         rememberMe: saved.rememberMe === true,
       }
     }
   } catch {
     // Discard malformed cookies.
   }
-  removeCookie(ACCESS_TOKEN)
+  removeCookie(SESSION_HINT)
   return null
 }
 
+function migrateLegacyCookie() {
+  const legacy = getCookie(LEGACY_TOKEN)
+  if (!legacy) return
+  removeCookie(LEGACY_TOKEN)
+  if (getSessionHint()) return
+  try {
+    const saved = JSON.parse(decodeURIComponent(legacy))
+    const token = typeof saved === 'string' ? saved : saved?.accessToken
+    const sid = typeof token === 'string' ? readSessionId(token) : ''
+    if (sid) saveSessionHint(sid, saved.rememberMe === true)
+  } catch {
+    // Invalid legacy cookies are already removed.
+  }
+}
+
 export const useAuthStore = create<AuthState>()((set, get) => {
-  const session = getInitialSession()
+  migrateLegacyCookie()
+  const session = getSessionHint()
   const reset = () => {
     // A different tab may have replaced the shared cookie with a new session.
-    const saved = getInitialSession()?.accessToken
-    const current = get().auth.accessToken
-    if (saved && (saved === current || sameSession(saved, current))) {
-      removeCookie(ACCESS_TOKEN)
+    const saved = getSessionHint()
+    if (saved && saved.sessionId === get().auth.sessionId) {
+      removeCookie(SESSION_HINT)
     }
     set(state => ({
-      auth: { ...state.auth, user: null, accessToken: '', rememberMe: false },
+      auth: {
+        ...state.auth,
+        user: null,
+        accessToken: '',
+        sessionId: '',
+        rememberMe: false,
+      },
     }))
   }
 
@@ -60,21 +92,18 @@ export const useAuthStore = create<AuthState>()((set, get) => {
     auth: {
       user: null,
       setUser: user => set(state => ({ auth: { ...state.auth, user } })),
-      accessToken: session?.accessToken ?? '',
+      accessToken: '',
+      sessionId: session?.sessionId ?? '',
       rememberMe: session?.rememberMe ?? false,
       setAccessToken: (accessToken, remember = true) => {
-        setCookie(
-          ACCESS_TOKEN,
-          encodeURIComponent(
-            JSON.stringify({ accessToken, rememberMe: remember })
-          ),
-          remember ? undefined : null
-        )
+        const sessionId = readSessionId(accessToken)
+        if (sessionId) saveSessionHint(sessionId, remember)
         set(state => ({
           auth: {
             ...state.auth,
             user: null,
             accessToken,
+            sessionId,
             rememberMe: remember,
           },
         }))

@@ -14,7 +14,7 @@ before(async () => {
     root,
     configFile: false,
     resolve: { alias: { '@': resolve(root, 'src') } },
-    server: { middlewareMode: true, hmr: false, watch: null },
+    server: { middlewareMode: true, hmr: false, ws: false, watch: null },
     optimizeDeps: { noDiscovery: true },
   })
   axios.defaults.adapter = config => respond(config)
@@ -39,6 +39,33 @@ const auth = () => store.getState().auth
 
 beforeEach(() => auth().setAccessToken(expired, false))
 
+test('Private routes restore the target after login and enforce the sidebar roles', async () => {
+  const routes = [
+    ['dashboard/route', '/dashboard', []],
+    ['profile', '/profile', []],
+    ['departments', '/departments', ['QUAN_TRI', 'HR']],
+    ['admin/route', '/admin/accounts', ['QUAN_TRI']],
+    ['hr/route', '/hr/programs', ['HR']],
+  ]
+  for (const [file, href, roles] of routes) {
+    const { Route } = await vite.ssrLoadModule(`/src/routes/${file}.tsx`)
+    const visit = () => Route.options.beforeLoad({ location: { href } })
+    auth().reset()
+    assert.throws(
+      visit,
+      error =>
+        error.options?.to === '/sign-in' &&
+        error.options.search.redirect === href
+    )
+    auth().setAccessToken(renewed)
+    for (const role of ['QUAN_TRI', 'HR', 'MENTOR', 'THUC_TAP_SINH']) {
+      auth().setUser({ ...user, role: [role] })
+      if (!roles.length || roles.includes(role)) assert.doesNotThrow(visit)
+      else assert.throws(visit, error => error.options?.to === '/dashboard')
+    }
+  }
+})
+
 function reject(config, status) {
   const data = status === 410 ? { code: 'ACCESS_TOKEN_EXPIRED' } : {}
   throw new AxiosError('Request failed', undefined, config, null, {
@@ -47,11 +74,131 @@ function reject(config, status) {
   })
 }
 
+test('Registration requires every field and checks confirmation before step two', async () => {
+  const { signUpSchema } = await vite.ssrLoadModule(
+    '/src/features/auth/sign-up/data/schema.ts'
+  )
+  const form = {
+    email: 'intern@example.test',
+    password: '  test password  ',
+    confirmPassword: '  test password  ',
+    hoTen: 'Nguyễn Văn An',
+    soDienThoai: '0901234567',
+    ngaySinh: '2004-02-29',
+    gioiTinh: 'NU',
+    soCanCuoc: '012345678901',
+  }
+  assert.deepEqual(signUpSchema.parse(form), form)
+  for (const field of Object.keys(form)) {
+    for (const value of [undefined, '']) {
+      const result = signUpSchema.safeParse({ ...form, [field]: value })
+      assert.ok(
+        result.error?.issues.some(i => i.path[0] === field),
+        field
+      )
+    }
+  }
+  const mismatch = signUpSchema.safeParse({
+    email: form.email,
+    password: form.password,
+    confirmPassword: 'different',
+  })
+  assert.ok(mismatch.error?.issues.some(i => i.path[0] === 'confirmPassword'))
+})
+
+test('Registration and password reset reject whitespace-only passwords', async () => {
+  const { signUpSchema } = await vite.ssrLoadModule(
+    '/src/features/auth/sign-up/data/schema.ts'
+  )
+  const { resetPasswordSchema } = await vite.ssrLoadModule(
+    '/src/features/auth/reset-password/data/schema.ts'
+  )
+  for (const password of [' '.repeat(15), ' \t\n\u00a0  '.repeat(3)]) {
+    const result = signUpSchema.safeParse({
+      email: 'intern@example.test',
+      password,
+      confirmPassword: password,
+    })
+    assert.ok(result.error?.issues.some(i => i.path[0] === 'password'))
+    const reset = resetPasswordSchema.safeParse({
+      newPassword: password,
+      confirmPassword: password,
+    })
+    assert.ok(reset.error?.issues.some(i => i.path[0] === 'newPassword'))
+  }
+})
+
+test('New passwords use the same character and byte limits, including Unicode', async () => {
+  const { authFields, todayInVietnam } = await vite.ssrLoadModule(
+    '/src/features/auth/validation.ts'
+  )
+  assert.equal(authFields.loginPassword.safeParse('old123').success, true)
+  assert.equal(authFields.newPassword.safeParse('a'.repeat(14)).success, false)
+  assert.equal(authFields.newPassword.safeParse('a'.repeat(15)).success, true)
+  assert.equal(authFields.newPassword.safeParse('á'.repeat(36)).success, true)
+  assert.equal(authFields.newPassword.safeParse('á'.repeat(37)).success, false)
+  assert.equal(authFields.dateOfBirth.safeParse(todayInVietnam()).success, true)
+  assert.equal(authFields.dateOfBirth.safeParse('2099-12-31').success, false)
+  assert.equal(authFields.email.parse(' tên@example.test '), 'tên@example.test')
+  assert.equal(
+    authFields.email.safeParse('a'.repeat(65) + '@example.test').success,
+    false
+  )
+})
+
+test('The browser stores only a session hint and respects remember me', t => {
+  globalThis.document = { cookie: '' }
+  t.after(() => {
+    delete globalThis.document
+  })
+  for (const remember of [true, false]) {
+    auth().setAccessToken(renewed, remember)
+    assert.match(document.cookie, /^ims_session=/)
+    assert.match(document.cookie, /SameSite=Lax/)
+    assert.equal(document.cookie.includes('max-age='), remember)
+    assert.equal(document.cookie.includes(renewed), false)
+    assert.deepEqual(
+      JSON.parse(
+        decodeURIComponent(document.cookie.split(';')[0].split('=')[1])
+      ),
+      {
+        sessionId: 'first',
+        rememberMe: remember,
+      }
+    )
+  }
+})
+
+test('Rejecting a saved session does not discard a password reset link', async t => {
+  const redirects = []
+  globalThis.window = {
+    location: {
+      pathname: '/reset-password',
+      hash: '#token=example',
+      replace: url => redirects.push(url),
+    },
+  }
+  t.after(() => {
+    delete globalThis.window
+  })
+  respond = async config => reject(config, 401)
+  for (const token of [renewed, expired]) {
+    auth().setAccessToken(token)
+    assert.equal(await api.restoreSession(), true)
+    assert.equal(auth().accessToken, '')
+    assert.deepEqual(redirects, [])
+  }
+})
+
 test('Registration posts to the public endpoint without changing the session', async () => {
   const payload = {
     email: 'intern@example.test',
-    password: 'test-password',
+    password: 'test-password-for-registration',
     fullName: 'Nguyễn Văn An',
+    phoneNumber: '0901234567',
+    dateOfBirth: '2004-02-29',
+    gender: 'NU',
+    identityNumber: '012345678901',
   }
   const result = { message: 'Đăng ký thành công.' }
   respond = async config => {
@@ -75,7 +222,7 @@ test('Password recovery posts only the expected fields without a Bearer token', 
   }
   const email = 'intern@example.test'
   const token = 'a'.repeat(64)
-  const newPassword = 'new-password'
+  const newPassword = 'new-password-example'
   await api.forgotPasswordApi({ email })
   await api.resetPasswordApi({ token, newPassword })
   assert.deepEqual(requests, [
@@ -151,6 +298,20 @@ test('A second 410 stops after one retry and an ordinary 403 never triggers refr
   )
   assert.equal(refreshes, 1)
   assert.equal(auth().accessToken, renewed)
+})
+
+test('A 410 without ACCESS_TOKEN_EXPIRED does not trigger refresh', async () => {
+  const calls = []
+  respond = async config => {
+    calls.push(config.url)
+    throw new AxiosError('Gone', undefined, config, null, {
+      status: 410,
+      data: { message: 'Gone' },
+    })
+  }
+  await assert.rejects(api.apiClient.get('/departments'), { status: 410 })
+  assert.deepEqual(calls, ['/departments'])
+  assert.equal(auth().accessToken, expired)
 })
 
 test('Logout during startup refresh prevents a late response from restoring the session', async () => {

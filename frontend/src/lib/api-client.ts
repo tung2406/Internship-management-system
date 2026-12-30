@@ -1,6 +1,6 @@
 import axios, { type InternalAxiosRequestConfig } from 'axios'
 import { type AuthUser, useAuthStore } from '@/stores/auth-store'
-import { readSessionUser, sameSession } from './auth-session'
+import { readSessionId, readSessionUser, sameSession } from './auth-session'
 
 const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api'
 // Public auth requests and session changes must never trigger the retry interceptor.
@@ -29,10 +29,10 @@ export interface RegisterPayload {
   email: string
   password: string
   fullName: string
-  phoneNumber?: string
-  dateOfBirth?: string
-  gender?: 'NAM' | 'NU' | 'KHAC'
-  identityNumber?: string
+  phoneNumber: string
+  dateOfBirth: string
+  gender: 'NAM' | 'NU' | 'KHAC'
+  identityNumber: string
 }
 
 export async function registerApi(payload: RegisterPayload) {
@@ -91,6 +91,13 @@ export async function logoutApi() {
 function requireLogin() {
   // A rejected request belongs to this tab. The shared cookie may belong to another.
   useAuthStore.getState().auth.reset()
+  // Preserve public routes and the password reset link in the URL fragment.
+  if (
+    /^\/(sign-in|sign-up|forgot-password|reset-password)\/?$/.test(
+      window.location.pathname
+    )
+  )
+    return
   window.location.replace('/sign-in')
 }
 
@@ -115,9 +122,16 @@ function refreshTokenApi() {
     refreshTokenPromise = requestRefresh()
       .then(({ data }) => {
         // Ignore a late response after logout or a switch to another account.
-        if (useAuthStore.getState().auth.accessToken !== auth.accessToken)
+        const current = useAuthStore.getState().auth
+        if (
+          current.accessToken !== auth.accessToken ||
+          current.sessionId !== auth.sessionId
+        )
           return
-        if (!sameSession(auth.accessToken, data.accessToken)) {
+        if (
+          !auth.sessionId ||
+          auth.sessionId !== readSessionId(data.accessToken)
+        ) {
           requireLogin()
           throw new Error('Phiên đăng nhập đã thay đổi.')
         }
@@ -133,7 +147,7 @@ function refreshTokenApi() {
 
 export async function restoreSession() {
   const auth = useAuthStore.getState().auth
-  if (!auth.accessToken) return true
+  if (!auth.sessionId) return true
 
   try {
     if (readSessionUser(auth.accessToken)) {
@@ -147,7 +161,11 @@ export async function restoreSession() {
       await refreshTokenApi()
     }
   } catch (error) {
-    if (useAuthStore.getState().auth.accessToken !== auth.accessToken)
+    const current = useAuthStore.getState().auth
+    if (
+      current.accessToken !== auth.accessToken ||
+      current.sessionId !== auth.sessionId
+    )
       return true
     if (!sessionRejected(error)) return false
     auth.reset()

@@ -16,10 +16,8 @@ export const Route = createFileRoute('/(auth)/sign-up')({
       throw redirect({ href: getSafeRedirectPath(search.redirect) })
     }
   },
-  component: SignUpRoute,
+  component: function SignUpRoute() {
+    const { redirect: redirectTo } = Route.useSearch()
+    return <SignUp redirectTo={redirectTo} />
+  },
 })
-
-function SignUpRoute() {
-  const { redirect: redirectTo } = Route.useSearch()
-  return <SignUp redirectTo={redirectTo} />
-}

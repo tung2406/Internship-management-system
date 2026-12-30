@@ -18,6 +18,7 @@ import {
 import { resetPasswordApi } from '@/lib/api-client'
 import { getServerErrorMessage } from '@/lib/handle-server-error'
 import { useAuthStore } from '@/stores/auth-store'
+import { NEW_PASSWORD_MIN } from '../../validation'
 import {
   resetPasswordSchema,
   type ResetPasswordFormValues,
@@ -71,7 +72,11 @@ export function UserAuthForm({ token }: { token: string }) {
                 <FormControl>
                   <PasswordInput
                     autoComplete='new-password'
-                    placeholder='••••••••'
+                    placeholder={
+                      name === 'newPassword'
+                        ? `Ít nhất ${NEW_PASSWORD_MIN} ký tự`
+                        : 'Nhập lại mật khẩu'
+                    }
                     disabled={isPending}
                     {...field}
                   />

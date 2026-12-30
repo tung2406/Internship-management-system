@@ -1,10 +1,10 @@
 import { z } from 'zod'
-import { signInSchema } from '../../sign-in/data/schema'
+import { authFields, confirmPassword } from '../../validation'
 
 export const resetPasswordSchema = z
   .object({
-    newPassword: signInSchema.shape.password,
-    confirmPassword: z.string().min(1, 'Vui lòng xác nhận mật khẩu.'),
+    newPassword: authFields.newPassword,
+    confirmPassword,
   })
   .refine(data => data.newPassword === data.confirmPassword, {
     message: 'Mật khẩu xác nhận không khớp.',

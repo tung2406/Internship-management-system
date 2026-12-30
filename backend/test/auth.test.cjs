@@ -1,7 +1,8 @@
 const assert = require('node:assert/strict')
 const { createHash, randomBytes, randomUUID } = require('node:crypto')
 const { before, beforeEach, afterEach, test } = require('node:test')
-const { Controller, Get, Module, UseGuards, ValidationPipe } = require('@nestjs/common')
+const { Controller, Get, Module, UseGuards } = require('@nestjs/common')
+const { ApiValidationPipe } = require('../dist/shared/api-validation.pipe.js')
 const { ConfigService } = require('@nestjs/config')
 const { NestFactory } = require('@nestjs/core')
 const { JwtModule, JwtService } = require('@nestjs/jwt')
@@ -16,15 +17,20 @@ const { LoginSession } = require('../dist/features/auth/entities/login-session.e
 const { PasswordReset } = require('../dist/features/auth/entities/password-reset.entity.js')
 const { PasswordResetMailer } = require('../dist/features/auth/password-reset-mailer.js')
 const { JwtConfig } = require('../dist/features/auth/jwt.config.js')
-const { LoginRateLimiter, PasswordRecoveryRateLimiter } = require('../dist/features/auth/login-rate-limiter.js')
+const { LoginRateLimiter, PasswordRecoveryRateLimiter, RegistrationRateLimiter } = require('../dist/features/auth/login-rate-limiter.js')
+const { InternshipProgramsController } = require('../dist/features/internship-programs/internship-programs.controller.js')
+const { InternshipProgramsService } = require('../dist/features/internship-programs/internship-programs.service.js')
 const { hashPassword, verifyPassword } = require('../dist/shared/password.js')
 
 const email = 'mentor@example.test'
-const password = 'test-password'
+const password = 'test-password-for-login'
 const origin = 'http://localhost:5173'
 const account = { id: 7, email, status: 'HOAT_DONG', role: { name: 'MENTOR' } }
 const internRole = { id: 12, name: 'THUC_TAP_SINH' }
-const registration = { email: 'intern@example.test', password, fullName: 'Nguyễn Văn An' }
+const profile = {
+  phoneNumber: '0901234567', dateOfBirth: '2004-02-29', gender: 'NU', identityNumber: '012345678901',
+}
+const registration = { email: 'intern@example.test', password, fullName: 'Nguyễn Văn An', ...profile }
 const loginAccounts = [
   { id: 5, email: 'admin@example.test', role: 'QUAN_TRI' },
   { id: 6, email: 'hr@example.test', role: 'HR' },
@@ -175,10 +181,12 @@ const settings = {
 class TestModule {}
 Module({
   imports: [JwtModule.register({ secret })],
-  controllers: [AuthController, GuardTestController],
+  controllers: [AuthController, GuardTestController, InternshipProgramsController],
   providers: [
     AuthService,
     LoginRateLimiter,
+    RegistrationRateLimiter,
+    { provide: InternshipProgramsService, useValue: { create: async input => input } },
     PasswordRecoveryRateLimiter,
     { provide: PasswordResetMailer, useValue: mailer },
     { provide: getRepositoryToken(PasswordReset), useValue: resetRepository },
@@ -205,9 +213,7 @@ beforeEach(async () => {
   sessions.clear()
   app = await NestFactory.create(TestModule, { logger: false })
   app.setGlobalPrefix('api')
-  app.useGlobalPipes(
-    new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }),
-  )
+  app.useGlobalPipes(new ApiValidationPipe())
   await app.listen(0, '127.0.0.1')
   baseUrl = await app.getUrl()
 })
@@ -560,11 +566,9 @@ test('Rotation near session expiry limits the cookie lifetime and cannot extend 
 })
 
 test('POST /api/auth/register creates an intern who can sign in without exposing credentials', async () => {
-  const profile = {
-    phoneNumber: '0901234567', dateOfBirth: '2004-02-29', gender: 'NU', identityNumber: '012345678901',
-  }
+  const password = '  test password  '
   const response = await register({
-    ...registration, ...profile, email: ` ${registration.email} `, fullName: ` ${registration.fullName} `,
+    ...registration, password, email: ` ${registration.email} `, fullName: ` ${registration.fullName} `,
   })
   assert.equal(response.status, 201)
   assert.equal(response.headers.get('cache-control'), 'no-store')
@@ -586,11 +590,17 @@ test('POST /api/auth/register creates an intern who can sign in without exposing
 
 test('POST /api/auth/register rejects missing or invalid fields before creating an account', async context => {
   const create = context.mock.method(accounts, 'create')
+  for (const field of Object.keys(registration)) {
+    for (const value of [undefined, null, '', '      ']) {
+      const response = await register({ ...registration, [field]: value })
+      assert.equal(response.status, 400, `${field} = ${JSON.stringify(value)}`)
+    }
+  }
   for (const changes of [
-    { email: undefined }, { password: undefined }, { password: 123456 },
+    { password: ' \t\n\u00a0  ' }, { password: 123456 },
     { email: 'invalid' }, { password: 'short' }, { password: 'á'.repeat(37) },
     { email: `${'a\uFE0F'.repeat(15)}@${'a'.repeat(55)}.${'b'.repeat(55)}.example.test` },
-    { fullName: undefined }, { fullName: '   ' }, { fullName: 'a'.repeat(151) },
+    { fullName: 'a'.repeat(151) },
     { fullName: 'a\uFE0F'.repeat(76) },
     { phoneNumber: '090A234567' }, { gender: 'INVALID' }, { identityNumber: '123' },
     { dateOfBirth: '2003-02-29' }, { dateOfBirth: '9999-01-01' },
@@ -601,6 +611,39 @@ test('POST /api/auth/register rejects missing or invalid fields before creating 
   assert.equal(create.mock.callCount(), 0)
 })
 
+test('Registration limits are independent of login and expire after one minute', async context => {
+  let now = Date.now()
+  context.mock.method(Date, 'now', () => now)
+  const duplicate = { ...registration, email }
+  for (let i = 0; i < 5; i++) assert.equal((await register(duplicate)).status, 409)
+  const blocked = await register({ ...duplicate, email: ` ${email.toUpperCase()} ` })
+  assert.equal(blocked.status, 429)
+  assert.equal(blocked.headers.get('retry-after'), '60')
+  assert.equal((await login({ email, password })).status, 200)
+  const limiter = app.get(RegistrationRateLimiter)
+  for (let i = 0; i < 30; i++) assert.equal(limiter.consume('192.0.2.1', `test${i}@example.test`), 0)
+  assert.equal(limiter.consume('192.0.2.1', 'other@example.test'), 60)
+  now += 60000
+  assert.equal((await register(duplicate)).status, 409)
+})
+
+test('Only HR can create internship programs, using the current role', async () => {
+  const create = token => fetch(`${baseUrl}/api/internship-programs`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
+    body: JSON.stringify({
+      name: 'Thực tập', code: 'TT', departmentId: 1, studentCapacity: 5,
+      startDate: '2099-03-01', endDate: '2099-06-01', status: 'NHAP',
+    }),
+  })
+  assert.equal((await create()).status, 401)
+  const { accessToken } = await (await login({ email, password })).json()
+  for (const name of ['MENTOR', 'HR', 'THUC_TAP_SINH', 'QUAN_TRI']) {
+    currentAccount.role = { name }
+    assert.equal((await create(accessToken)).status, name === 'HR' ? 201 : 403)
+  }
+})
+
 test('POST /api/auth/register rejects client-supplied roles and account status', async context => {
   const create = context.mock.method(accounts, 'create')
   for (const changes of [
@@ -609,6 +652,7 @@ test('POST /api/auth/register rejects client-supplied roles and account status',
   ]) {
     const response = await register({ ...registration, ...changes })
     assert.equal(response.status, 400)
+    assert.deepEqual((await response.json()).message, ['Dữ liệu chứa trường không được phép.'])
     assert.equal(response.headers.get('set-cookie'), null)
   }
   assert.equal(create.mock.callCount(), 0)
@@ -705,7 +749,7 @@ test('A delayed failure of the first email cannot invalidate a newer link', asyn
 
   failFirst(new Error('SMTP timeout'))
   await new Promise(resolve => setImmediate(resolve))
-  assert.equal((await resetPassword(emails[0].token, 'new-password')).status, 200)
+  assert.equal((await resetPassword(emails[0].token, 'new-password-example')).status, 200)
 })
 
 test('Recovery DTOs reject malformed tokens, invalid credentials and extra fields', async () => {
@@ -719,7 +763,7 @@ test('Recovery DTOs reject malformed tokens, invalid credentials and extra field
     { token: 'bad' }, { token: null }, { newPassword: 123456 }, { newPassword: 'short' },
     { newPassword: 'á'.repeat(37) }, { newPassword: 'password\ud800' }, { accountId: 9 },
   ]) {
-    const body = { token, newPassword: 'new-password', ...changes }
+    const body = { token, newPassword: 'new-password-example', ...changes }
     assert.equal((await postAuth('reset-password', body)).status, 400)
   }
   assert.equal(currentAccount.passwordHash, account.passwordHash)
@@ -744,7 +788,7 @@ test('A newly registered intern can reset the password once and sign in only wit
   assert.equal(currentAccount.password, undefined)
   assert.equal(sessions.size, 0)
 
-  const reused = await resetPassword(token, 'another-password')
+  const reused = await resetPassword(token, 'another-password-example')
   await assertAuthError(reused, 400, 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.')
   assert.equal((await login({ email, password })).status, 401)
   const signedIn = await login({ email, password: newPassword })
@@ -759,10 +803,11 @@ test('Reset requires the latest link, an active account and a different password
   await forgotPassword(email)
   const [first, last] = emails
   assert.notEqual(first.token, last.token)
-  assert.equal((await resetPassword(first.token, 'new-password')).status, 400)
+  assert.equal((await resetPassword(first.token, 'new-password-example')).status, 400)
+  assert.equal((await resetPassword(last.token, '      ')).status, 400)
   assert.equal((await resetPassword(last.token, password)).status, 400)
   currentAccount.status = 'KHOA'
-  assert.equal((await resetPassword(last.token, 'new-password')).status, 400)
+  assert.equal((await resetPassword(last.token, 'new-password-example')).status, 400)
   assert.equal(currentAccount.passwordHash, account.passwordHash)
   assert.equal(reset.usedAt, null)
 })
@@ -775,7 +820,7 @@ test('POST /api/auth/reset-password rejects an expired token without changing th
   reset.createdAt = new Date(now - 16 * 60_000)
   reset.expiresAt = new Date(now - 60_000)
 
-  const expired = await resetPassword(emails[0].token, 'new-password')
+  const expired = await resetPassword(emails[0].token, 'new-password-example')
   await assertAuthError(expired, 400, 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.')
   assert.equal(currentAccount.passwordHash, account.passwordHash)
   assert.equal(reset.usedAt, null)
@@ -790,31 +835,31 @@ test('Only one concurrent reset succeeds and revokes all old access and refresh 
   sessions.set('other', { accountId: 8 })
   await forgotPassword(email)
   const { token } = emails[0]
-  const results = await Promise.all([resetPassword(token, 'new-password'), resetPassword(token, 'new-password')])
+  const results = await Promise.all([resetPassword(token, 'new-password-example'), resetPassword(token, 'new-password-example')])
   assert.deepEqual(results.map(r => r.status).sort(), [200, 400])
   assert.ok(reset.usedAt instanceof Date)
-  assert.notEqual(currentAccount.passwordHash, 'new-password')
-  assert.equal((await resetPassword(token, 'another-password')).status, 400)
+  assert.notEqual(currentAccount.passwordHash, 'new-password-example')
+  assert.equal((await resetPassword(token, 'another-password-example')).status, 400)
   for (const signedIn of [first, renewed, second]) {
     assert.equal((await request('auth/me', (await signedIn.json()).accessToken)).status, 401)
     assert.equal((await refresh(readRefreshToken(signedIn))).status, 401)
   }
   assert.ok(!sessions.get('other').revokedAt)
   assert.equal((await login({ email, password })).status, 401)
-  assert.equal((await login({ email, password: 'new-password' })).status, 200)
+  assert.equal((await login({ email, password: 'new-password-example' })).status, 200)
 })
 
 test('A reset rolls back the password and token if revoking sessions fails', async context => {
   await forgotPassword(email)
   context.mock.method(sessionRepository, 'update', async () => { throw new Error('database error') })
-  assert.equal((await resetPassword(emails[0].token, 'new-password')).status, 500)
+  assert.equal((await resetPassword(emails[0].token, 'new-password-example')).status, 500)
   assert.equal(currentAccount.passwordHash, account.passwordHash)
   assert.ok(!reset.usedAt)
 })
 
 test('Login cannot open a session if the password changed during verification', async context => {
   const stale = { ...currentAccount }
-  currentAccount.passwordHash = await hashPassword('new-password')
+  currentAccount.passwordHash = await hashPassword('new-password-example')
   context.mock.method(accounts, 'findForLogin', async () => stale)
   assert.equal((await login({ email, password })).status, 401)
   assert.equal(sessions.size, 0)

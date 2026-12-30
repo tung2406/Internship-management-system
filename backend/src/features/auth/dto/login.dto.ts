@@ -1,5 +1,5 @@
-import { IsBoolean, ValidateIf } from 'class-validator'
-import { CredentialsDto } from './credentials.dto'
+import { ValidateIf } from 'class-validator'
+import { AuthField, CredentialsDto } from './credentials.dto'
 
 export function loginEmailKey(email: string) {
   return email.toLowerCase().normalize('NFC')
@@ -7,6 +7,6 @@ export function loginEmailKey(email: string) {
 
 export class LoginDto extends CredentialsDto {
   @ValidateIf((_, value) => value !== undefined)
-  @IsBoolean()
+  @AuthField('rememberMe')
   rememberMe?: boolean
 }

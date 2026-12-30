@@ -1,16 +1,8 @@
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { AuthenticatedLayout } from '@/components/layout/authenticated-layout'
-import { useAuthStore } from '@/stores/auth-store'
+import { requireAuth } from '@/features/auth/utils'
 
 export const Route = createFileRoute('/dashboard')({
-  beforeLoad: ({ location }) => {
-    if (!useAuthStore.getState().auth.accessToken) {
-      throw redirect({
-        to: '/sign-in',
-        search: { redirect: location.href },
-        replace: true,
-      })
-    }
-  },
+  beforeLoad: ({ location }) => requireAuth(location.href),
   component: AuthenticatedLayout,
 })

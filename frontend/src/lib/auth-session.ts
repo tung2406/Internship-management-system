@@ -27,9 +27,13 @@ export function readSessionUser(token: string) {
   return { accountNo: claims.sub, role: claims.role, exp: claims.exp }
 }
 
+export function readSessionId(token: string) {
+  return readClaims(token)?.sid ?? ''
+}
+
 export function sameSession(first: string, second: string) {
-  const sid = readClaims(first)?.sid
-  return !!sid && sid === readClaims(second)?.sid
+  const sid = readSessionId(first)
+  return !!sid && sid === readSessionId(second)
 }
 
 export type DashboardRole = 'intern' | 'mentor' | 'hr' | 'admin'

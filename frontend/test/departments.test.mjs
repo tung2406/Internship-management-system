@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
 
-test('HR can view departments but only QUAN_TRI sees the write actions', async t => {
+test('DepartmentsPage shows write actions only for QUAN_TRI and HR', async t => {
   const root = resolve(import.meta.dirname, '..')
   const vite = await createServer({
     root,
@@ -37,7 +37,7 @@ test('HR can view departments but only QUAN_TRI sees the write actions', async t
     total: 1,
   })
 
-  for (const role of ['QUAN_TRI', 'HR']) {
+  for (const role of ['QUAN_TRI', 'HR', 'MENTOR', 'THUC_TAP_SINH']) {
     // Server rendering reads the initial Zustand snapshot.
     useAuthStore.getInitialState().auth.user = {
       accountNo: '7',
@@ -61,7 +61,7 @@ test('HR can view departments but only QUAN_TRI sees the write actions', async t
     ]) {
       assert.equal(
         html.includes(label),
-        role === 'QUAN_TRI',
+        role === 'QUAN_TRI' || role === 'HR',
         `${role}: ${label}`
       )
     }
