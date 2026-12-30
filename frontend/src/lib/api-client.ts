@@ -91,6 +91,13 @@ export async function logoutApi() {
 function requireLogin() {
   // A rejected request belongs to this tab. The shared cookie may belong to another.
   useAuthStore.getState().auth.reset()
+  // Preserve public routes and the password reset link in the URL fragment.
+  if (
+    /^\/(sign-in|sign-up|forgot-password|reset-password)\/?$/.test(
+      window.location.pathname
+    )
+  )
+    return
   window.location.replace('/sign-in')
 }
 

@@ -169,6 +169,27 @@ test('The browser stores only a session hint and respects remember me', t => {
   }
 })
 
+test('Rejecting a saved session does not discard a password reset link', async t => {
+  const redirects = []
+  globalThis.window = {
+    location: {
+      pathname: '/reset-password',
+      hash: '#token=example',
+      replace: url => redirects.push(url),
+    },
+  }
+  t.after(() => {
+    delete globalThis.window
+  })
+  respond = async config => reject(config, 401)
+  for (const token of [renewed, expired]) {
+    auth().setAccessToken(token)
+    assert.equal(await api.restoreSession(), true)
+    assert.equal(auth().accessToken, '')
+    assert.deepEqual(redirects, [])
+  }
+})
+
 test('Registration posts to the public endpoint without changing the session', async () => {
   const payload = {
     email: 'intern@example.test',

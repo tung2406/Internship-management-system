@@ -296,6 +296,21 @@ test('Logout clears cookies and revokes the MySQL session, including after reloa
   assert.deepEqual(calls, ['/auth/logout'])
 })
 
+test('A revoked session on reload leaves the public reset link intact', async () => {
+  await login(false)
+  await db.getRepository(LoginSession).update({ id: auth().sessionId }, { revokedAt: new Date() })
+  await loadFrontend()
+  window.location.pathname = '/reset-password'
+  try {
+    assert.equal(await api.restoreSession(), true)
+    assert.equal(auth().sessionId, '')
+    assert.deepEqual(redirects, [])
+    assert.deepEqual(calls, ['/auth/refresh-token'])
+  } finally {
+    delete window.location.pathname
+  }
+})
+
 test('MySQL permits one rotation and revokes the session on concurrent cookie reuse', async () => {
   await login()
   const responses = await Promise.all([refresh(refreshCookie), refresh(refreshCookie)])
