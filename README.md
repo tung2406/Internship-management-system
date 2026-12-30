@@ -98,6 +98,7 @@ npm run dev:frontend
 | `POST /api/auth/refresh-token` | Cấp Access Token mới, trả về tài khoản hiện tại và thay cookie Refresh Token. |
 | `POST /api/auth/logout` | Thu hồi phiên hiện tại và xóa cookie Refresh Token. |
 | `GET /api/auth/me` | Trả về thông tin `user` hiện tại của tài khoản đã đăng nhập. |
+| `GET /api/profile/me` | Trả thông tin hồ sơ hiện tại, CCCD đã che; yêu cầu đăng nhập. |
 | `GET /api/departments` | Cả bốn vai trò đã đăng nhập được xem danh sách phòng ban. |
 | `POST /api/departments`, `PATCH /api/departments/:id`, `DELETE /api/departments/:id` | `QUAN_TRI` và `HR` được thêm, sửa, xóa phòng ban. |
 | `POST /api/accounts` | Chỉ `QUAN_TRI` được tạo tài khoản `HR`, `MENTOR` hoặc `THUC_TAP_SINH`. |
@@ -150,6 +151,49 @@ Admin có thể bỏ qua `phoneNumber`, `dateOfBirth`, `gender` và `identityNum
 ```
 
 API trả HTTP 201 với `{"message":"Tạo tài khoản thành công."}`. Trả HTTP 401 nếu chưa đăng nhập, 403 nếu người dùng không phải admin, 400 nếu dữ liệu hoặc vai trò không hợp lệ, 409 nếu email/CCCD đã được sử dụng và 503 nếu vai trò chưa được khởi tạo. API tạo bản ghi trong `tai_khoan`; hồ sơ chi tiết ở bảng `thuc_tap_sinh` hoặc `mentor` cần thông tin bổ sung nên chưa được tạo tại đây.
+
+### Hồ sơ hiện tại
+
+`GET /api/profile/me` dùng Access Token Bearer và chỉ đọc dữ liệu của tài khoản trong phiên hiện tại. Frontend có thể dùng chung dữ liệu cho `ProfileBanner`, `ProfileDropdown` và trang `/profile`, rồi cache phía client bằng TanStack Query. API đặt `Cache-Control: no-store`; CCCD chỉ trả dạng che giữa, ví dụ `1234****9012`.
+
+Phản hồi có các trường chung `accountNo`, `fullName`, `email`, `phoneNumber`, `dateOfBirth`, `gender`, `identityNumber` và `role`. Với vai trò `THUC_TAP_SINH`, API trả thêm `intern` (mã sinh viên, trường, ngành) và `internships` dạng danh sách (hồ sơ, chương trình, mentor). Với `MENTOR`, API trả `mentor` và `department`. `HR` và `QUAN_TRI` chỉ có thông tin chung. Nếu tài khoản chưa có bản ghi hồ sơ intern/mentor, phần tương ứng là `null`; intern không có hồ sơ thực tập thì `internships` là mảng rỗng. Endpoint này hiện chỉ đọc, chưa có API sửa hoặc xóa.
+
+`address`, `bio` và ảnh đại diện đang có trong dữ liệu mock của giao diện nhưng chưa có cột trong schema nên API không trả các trường đó; frontend cũng cần được nối riêng với API này.
+
+Ví dụ phần dữ liệu bổ sung cho thực tập sinh:
+
+```json
+{
+  "accountNo": "12",
+  "fullName": "Nguyễn Văn An",
+  "email": "intern@example.test",
+  "phoneNumber": "0901234567",
+  "dateOfBirth": "2004-02-29",
+  "gender": "NAM",
+  "identityNumber": "0123****8901",
+  "role": ["THUC_TAP_SINH"],
+  "intern": {
+    "studentCode": "SV001",
+    "university": { "id": 3, "code": "UNI", "name": "Đại học Ví dụ" },
+    "major": { "id": 4, "code": "IT", "name": "Công nghệ thông tin" }
+  },
+  "internships": [
+    {
+      "id": 21,
+      "status": "DA_DUYET",
+      "program": {
+        "id": 8,
+        "code": "INT-01",
+        "name": "Frontend",
+        "status": "DANG_MO",
+        "startDate": "2026-01-01",
+        "endDate": "2026-03-31"
+      },
+      "mentor": { "id": 5, "employeeCode": "NV005", "fullName": "Trần Thị Mentor" }
+    }
+  ]
+}
+```
 
 ### Khôi phục mật khẩu
 
@@ -364,6 +408,7 @@ backend/
       accounts/           Entity, AccountsService và API admin tạo tài khoản
       auth/               Đăng ký, đăng nhập, phiên, JWT, Guard và Decorator dùng chung
       departments/        Quản lý phòng ban và ví dụ phân quyền theo vai trò
+      profile/            Đọc hồ sơ tài khoản hiện tại và các quan hệ theo vai trò
     shared/               Hàm băm và kiểm tra mật khẩu bằng bcrypt
   test/                   Kiểm thử backend
 frontend/
