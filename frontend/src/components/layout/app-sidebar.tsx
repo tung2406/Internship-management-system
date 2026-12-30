@@ -123,9 +123,16 @@ const ROLE_NAV_ITEMS: Record<DashboardRole, SidebarNavItem[]> = {
     },
     {
       id: 'programs',
-      title: 'Chương trình & Lịch',
+      title: 'Chương trình thực tập',
       to: '/hr/programs',
       icon: CalendarRange,
+      group: 'Tổ chức thực tập',
+    },
+    {
+      id: 'schedule',
+      title: 'Lịch thực tập',
+      to: '/hr/schedule',
+      icon: CalendarDays,
       group: 'Tổ chức thực tập',
     },
     {
