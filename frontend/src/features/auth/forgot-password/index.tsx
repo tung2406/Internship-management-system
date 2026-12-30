@@ -2,7 +2,6 @@ import { Link } from '@tanstack/react-router'
 import {
   Card,
   CardContent,
-  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
@@ -19,13 +18,10 @@ export function ForgotPassword({ redirectTo }: ForgotPasswordProps) {
   return (
     <AuthLayout>
       <Card className='w-full shadow-none'>
-        <CardHeader className='text-start'>
+        <CardHeader className='text-center'>
           <CardTitle className='text-2xl leading-[1.33] font-bold tracking-tight'>
             <h1>Quên mật khẩu</h1>
           </CardTitle>
-          <CardDescription>
-            Nhập email để nhận link đặt lại mật khẩu và truy cập lại hệ thống.
-          </CardDescription>
         </CardHeader>
 
         <CardContent>

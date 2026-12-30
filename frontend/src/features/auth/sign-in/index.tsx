@@ -2,7 +2,6 @@ import { Link } from '@tanstack/react-router'
 import {
   Card,
   CardContent,
-  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
@@ -19,13 +18,10 @@ export function SignIn({ redirectTo }: SignInProps) {
   return (
     <AuthLayout>
       <Card className='w-full shadow-none'>
-        <CardHeader className='text-start'>
+        <CardHeader className='text-center'>
           <CardTitle className='text-2xl leading-[1.33] font-bold tracking-tight'>
             <h1>Đăng nhập</h1>
           </CardTitle>
-          <CardDescription>
-            Nhập email và mật khẩu để truy cập hệ thống quản lý thực tập.
-          </CardDescription>
         </CardHeader>
 
         <CardContent>

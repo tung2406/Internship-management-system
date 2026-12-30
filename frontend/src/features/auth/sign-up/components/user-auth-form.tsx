@@ -4,7 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { AxiosError } from 'axios'
-import { AlertCircle, Loader2 } from 'lucide-react'
+import { AlertCircle, ArrowLeft, ArrowRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { PasswordInput } from '@/components/password-input'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -18,35 +18,41 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { getServerErrorMessage } from '@/lib/handle-server-error'
+import { cn } from '@/lib/utils'
 import { signUpSchema, type SignUpFormValues } from '../data/schema'
 
 interface UserAuthFormProps {
   redirectTo?: string
 }
 
+const STEP_FIELDS = {
+  1: ['email', 'password', 'confirmPassword'] as const,
+  2: ['hoTen', 'soDienThoai', 'ngaySinh', 'gioiTinh', 'soCanCuoc'] as const,
+}
+
 function getSignUpErrorMessage(error: unknown): string {
   if (error instanceof AxiosError && error.response) {
     if (error.response.status === 409) {
-      return error.response.data.message || 'Email hoặc số căn cước đã được sử dụng.'
+      return (
+        error.response.data.message || 'Email hoặc số căn cước đã được sử dụng.'
+      )
     }
   }
   return getServerErrorMessage(error, 'Đăng ký thất bại. Vui lòng thử lại sau.')
 }
 
-export function UserAuthForm({ }: UserAuthFormProps) {
+export function UserAuthForm(_props: UserAuthFormProps) {
+  void _props
   const navigate = useNavigate()
   const [serverError, setServerError] = useState<string | null>(null)
+  const [step, setStep] = useState<1 | 2>(1)
+  const [direction, setDirection] = useState<'forward' | 'backward'>('forward')
 
   const form = useForm<SignUpFormValues>({
     resolver: zodResolver(signUpSchema),
+    mode: 'onTouched',
     defaultValues: {
       email: '',
       password: '',
@@ -60,20 +66,34 @@ export function UserAuthForm({ }: UserAuthFormProps) {
   })
 
   const { mutate, isPending } = useMutation({
-    mutationFn: async (values: SignUpFormValues) => {
+    mutationFn: async (_values: SignUpFormValues) => {
       // TODO: Call registerApi when backend is ready
-      console.log('Registration data:', values)
+      void _values
       await new Promise(resolve => setTimeout(resolve, 1000))
       return { message: 'Đăng ký thành công', userId: 1 }
     },
     onSuccess: () => {
       toast.success('Đăng ký thành công. Vui lòng đăng nhập.')
-      navigate({ href: '/sign-in', replace: true })
+      navigate({ to: '/sign-in', replace: true })
     },
     onError: error => {
       setServerError(getSignUpErrorMessage(error))
     },
   })
+
+  async function handleNextStep() {
+    setServerError(null)
+    const valid = await form.trigger(STEP_FIELDS[1])
+    if (!valid) return
+    setDirection('forward')
+    setStep(2)
+  }
+
+  function handlePrevStep() {
+    setServerError(null)
+    setDirection('backward')
+    setStep(1)
+  }
 
   function onSubmit(values: SignUpFormValues) {
     setServerError(null)
@@ -87,6 +107,76 @@ export function UserAuthForm({ }: UserAuthFormProps) {
         className='grid gap-4'
         noValidate
       >
+        {/* Animated 2-step circular stepper */}
+        <div className='space-y-2 pb-2'>
+          <div className='relative mx-auto w-44'>
+            {/* Connecting track line sits cleanly behind circles (z-0) */}
+            <div className='absolute top-1/2 right-8 left-8 z-0 h-0.5 -translate-y-1/2 rounded-full bg-muted'>
+              <div
+                className='h-full rounded-full bg-brand-strong transition-all duration-300 ease-out'
+                style={{ width: step === 1 ? '0%' : '100%' }}
+              />
+            </div>
+
+            {/* Sliding active blue circle */}
+            <span
+              aria-hidden='true'
+              className={cn(
+                'pointer-events-none absolute top-0 z-10 size-8 rounded-full bg-brand-strong shadow-xs transition-transform duration-300 ease-out',
+                step === 1
+                  ? 'translate-x-0'
+                  : 'translate-x-[calc(11rem-2rem)]'
+              )}
+            />
+
+            <div className='relative z-20 flex items-center justify-between'>
+              <button
+                type='button'
+                onClick={() => step === 2 && handlePrevStep()}
+                aria-label='Bước 1: Thông tin tài khoản'
+                aria-current={step === 1 ? 'step' : undefined}
+                className={cn(
+                  'flex size-8 items-center justify-center rounded-full text-xs font-semibold transition-colors duration-300',
+                  step === 1
+                    ? 'text-brand-foreground'
+                    : 'cursor-pointer bg-brand-strong text-brand-foreground hover:bg-brand-strong-hover'
+                )}
+              >
+                1
+              </button>
+
+              <span
+                aria-label='Bước 2: Thông tin cá nhân'
+                aria-current={step === 2 ? 'step' : undefined}
+                className={cn(
+                  'flex size-8 items-center justify-center rounded-full text-xs font-semibold transition-colors duration-300',
+                  step === 2
+                    ? 'text-brand-foreground'
+                    : 'bg-muted text-muted-foreground'
+                )}
+              >
+                2
+              </span>
+            </div>
+          </div>
+
+          <div className='overflow-hidden text-center'>
+            <p
+              key={`step-label-${step}`}
+              className={cn(
+                'text-xs font-medium text-brand-strong animate-in fade-in-0 duration-300',
+                direction === 'forward'
+                  ? 'slide-in-from-right-2'
+                  : 'slide-in-from-left-2'
+              )}
+            >
+              {step === 1
+                ? 'Bước 1: Thông tin tài khoản'
+                : 'Bước 2: Thông tin cá nhân'}
+            </p>
+          </div>
+        </div>
+
         {serverError && (
           <Alert variant='destructive'>
             <AlertCircle className='size-4' />
@@ -94,173 +184,222 @@ export function UserAuthForm({ }: UserAuthFormProps) {
           </Alert>
         )}
 
-        <FormField
-          control={form.control}
-          name='email'
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Email</FormLabel>
-              <FormControl>
-                <Input
-                  type='email'
-                  autoComplete='email'
-                  placeholder='ten@congty.vn'
-                  disabled={isPending}
-                  {...field}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
+        <div
+          key={step}
+          className={cn(
+            'grid gap-4 animate-in fade-in-0 duration-300',
+            direction === 'forward'
+              ? 'slide-in-from-right-4'
+              : 'slide-in-from-left-4'
           )}
-        />
+        >
+          {step === 1 ? (
+            <>
+              <FormField
+                control={form.control}
+                name='email'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Email</FormLabel>
+                    <FormControl>
+                      <Input
+                        type='email'
+                        autoComplete='email'
+                        placeholder='ten@congty.vn'
+                        disabled={isPending}
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
 
-        <FormField
-          control={form.control}
-          name='hoTen'
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Họ tên</FormLabel>
-              <FormControl>
-                <Input
-                  type='text'
-                  autoComplete='name'
-                  placeholder='Nguyễn Văn A'
-                  disabled={isPending}
-                  {...field}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+              <FormField
+                control={form.control}
+                name='password'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Mật khẩu</FormLabel>
+                    <FormControl>
+                      <PasswordInput
+                        autoComplete='new-password'
+                        placeholder='••••••••'
+                        disabled={isPending}
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
 
-        <FormField
-          control={form.control}
-          name='soDienThoai'
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Số điện thoại</FormLabel>
-              <FormControl>
-                <Input
-                  type='tel'
-                  autoComplete='tel'
-                  placeholder='09xxxxxxxxx'
-                  disabled={isPending}
-                  {...field}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+              <FormField
+                control={form.control}
+                name='confirmPassword'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Xác nhận mật khẩu</FormLabel>
+                    <FormControl>
+                      <PasswordInput
+                        autoComplete='new-password'
+                        placeholder='••••••••'
+                        disabled={isPending}
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
 
-        <FormField
-          control={form.control}
-          name='ngaySinh'
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Ngày sinh</FormLabel>
-              <FormControl>
-                <Input
-                  type='date'
-                  disabled={isPending}
-                  {...field}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-
-        <FormField
-          control={form.control}
-          name='gioiTinh'
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Giới tính</FormLabel>
-              <Select
-                onValueChange={field.onChange}
-                defaultValue={field.value}
-                disabled={isPending}
+              <Button
+                type='button'
+                onClick={handleNextStep}
+                className='mt-1 w-full gap-2 bg-brand-strong text-brand-foreground hover:bg-brand-strong-hover'
               >
-                <FormControl>
-                  <SelectTrigger>
-                    <SelectValue placeholder='Chọn giới tính' />
-                  </SelectTrigger>
-                </FormControl>
-                <SelectContent>
-                  <SelectItem value='NAM'>Nam</SelectItem>
-                  <SelectItem value='NU'>Nữ</SelectItem>
-                  <SelectItem value='KHAC'>Khác</SelectItem>
-                </SelectContent>
-              </Select>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+                Tiếp tục
+                <ArrowRight className='size-4' />
+              </Button>
+            </>
+          ) : (
+            <>
+              <FormField
+                control={form.control}
+                name='hoTen'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Họ tên</FormLabel>
+                    <FormControl>
+                      <Input
+                        type='text'
+                        autoComplete='name'
+                        placeholder='Nguyễn Văn A'
+                        disabled={isPending}
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
 
-        <FormField
-          control={form.control}
-          name='soCanCuoc'
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Số căn cước công dân</FormLabel>
-              <FormControl>
-                <Input
-                  type='text'
-                  autoComplete='off'
-                  placeholder='12 số căn cước'
-                  disabled={isPending}
-                  {...field}
+              <div className='grid gap-4 sm:grid-cols-2'>
+                <FormField
+                  control={form.control}
+                  name='soDienThoai'
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Số điện thoại</FormLabel>
+                      <FormControl>
+                        <Input
+                          type='tel'
+                          autoComplete='tel'
+                          placeholder='09xxxxxxxx'
+                          disabled={isPending}
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
                 />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
 
-        <FormField
-          control={form.control}
-          name='password'
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Mật khẩu</FormLabel>
-              <FormControl>
-                <PasswordInput
-                  autoComplete='new-password'
-                  placeholder='••••••••'
-                  disabled={isPending}
-                  {...field}
+                <FormField
+                  control={form.control}
+                  name='ngaySinh'
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Ngày sinh</FormLabel>
+                      <FormControl>
+                        <Input type='date' disabled={isPending} {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
                 />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+              </div>
 
-        <FormField
-          control={form.control}
-          name='confirmPassword'
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Xác nhận mật khẩu</FormLabel>
-              <FormControl>
-                <PasswordInput
-                  autoComplete='new-password'
-                  placeholder='••••••••'
+              <FormField
+                control={form.control}
+                name='gioiTinh'
+                render={({ field }) => (
+                  <FormItem className='space-y-2'>
+                    <FormLabel>Giới tính</FormLabel>
+                    <FormControl>
+                      <RadioGroup
+                        onValueChange={field.onChange}
+                        value={field.value ?? ''}
+                        disabled={isPending}
+                        className='flex flex-wrap items-center gap-4 pt-1'
+                      >
+                        {[
+                          { value: 'NAM', label: 'Nam' },
+                          { value: 'NU', label: 'Nữ' },
+                          { value: 'KHAC', label: 'Khác' },
+                        ].map(option => (
+                          <FormItem
+                            key={option.value}
+                            className='flex items-center space-y-0 gap-2'
+                          >
+                            <FormControl>
+                              <RadioGroupItem value={option.value} />
+                            </FormControl>
+                            <FormLabel className='cursor-pointer font-normal'>
+                              {option.label}
+                            </FormLabel>
+                          </FormItem>
+                        ))}
+                      </RadioGroup>
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name='soCanCuoc'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Số CCCD</FormLabel>
+                    <FormControl>
+                      <Input
+                        type='text'
+                        autoComplete='off'
+                        placeholder='12 số căn cước'
+                        disabled={isPending}
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <div className='mt-1 flex items-center gap-2'>
+                <Button
+                  type='button'
+                  variant='outline'
                   disabled={isPending}
-                  {...field}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
+                  onClick={handlePrevStep}
+                  className='gap-2'
+                >
+                  <ArrowLeft className='size-4' />
+                  Quay lại
+                </Button>
+                <Button
+                  type='submit'
+                  loading={isPending}
+                  loadingText='Đang đăng ký...'
+                  className='flex-1 bg-brand-strong text-brand-foreground hover:bg-brand-strong-hover'
+                >
+                  Đăng ký
+                </Button>
+              </div>
+            </>
           )}
-        />
-
-        <Button type='submit' className='mt-1 w-full' disabled={isPending}>
-          {isPending && <Loader2 className='size-4 animate-spin' />}
-          {isPending ? 'Đang đăng ký...' : 'Đăng ký'}
-        </Button>
+        </div>
       </form>
     </Form>
   )
