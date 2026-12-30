@@ -19,7 +19,7 @@ const { JwtConfig } = require('../dist/features/auth/jwt.config.js')
 const { LoginRateLimiter, PasswordRecoveryRateLimiter } = require('../dist/features/auth/login-rate-limiter.js')
 const { DepartmentsController } = require('../dist/features/departments/departments.controller.js')
 const { DepartmentsService } = require('../dist/features/departments/departments.service.js')
-const { hashPassword } = require('../dist/shared/password.js')
+const { hashPassword, verifyPassword } = require('../dist/shared/password.js')
 
 const email = 'mentor@example.test'
 const password = 'test-password'
@@ -27,8 +27,15 @@ const origin = 'http://localhost:5173'
 const account = { id: 7, email, status: 'HOAT_DONG', role: { name: 'MENTOR' } }
 const internRole = { id: 12, name: 'THUC_TAP_SINH' }
 const registration = { email: 'intern@example.test', password, fullName: 'Nguyễn Văn An' }
+const loginAccounts = [
+  { id: 5, email: 'admin@example.test', role: 'QUAN_TRI' },
+  { id: 6, email: 'hr@example.test', role: 'HR' },
+  { id: account.id, email, role: 'MENTOR' },
+  { id: 8, email: registration.email, role: 'THUC_TAP_SINH' },
+]
 let currentAccount
 let reset
+let nextResetId
 const emails = []
 const mailer = {
   ensureConfigured() {},
@@ -37,11 +44,12 @@ const mailer = {
   },
 }
 const accountRepository = {
-  findOneBy: async ({ email }) => email === currentAccount?.email ? currentAccount : null,
+  findOneBy: async ({ email }) => {
+    return email.toLowerCase() === currentAccount?.email.toLowerCase() ? currentAccount : null
+  },
   findOne: async ({ where }) => {
     if (where.id) return where.id === currentAccount?.id ? currentAccount : null
     if (where.status && where.status !== currentAccount?.status) return null
-    if (where.email.toLowerCase() === currentAccount?.email) return currentAccount
     return accountRepository.findOneBy(where)
   },
   update: async (where, changes) => {
@@ -103,23 +111,30 @@ const sessionRepository = {
     return { affected: 1 }
   },
 }
+function matchesReset(where) {
+  if (!reset) return false
+  if (where.id && where.id !== reset.id) return false
+  if (where.accountId && where.accountId !== reset.accountId) return false
+  if (where.tokenHash && where.tokenHash !== reset.tokenHash) return false
+  if (where.usedAt?.type === 'isNull' && reset.usedAt) return false
+  if (where.expiresAt?.type === 'moreThan' && reset.expiresAt <= where.expiresAt.value) return false
+  return true
+}
+
 const resetRepository = {
   manager: sessionRepository.manager,
   async insert(input) {
-    reset = { id: randomUUID(), ...input }
+    reset = { id: String(nextResetId++), usedAt: null, ...input }
   },
   async delete(where) {
-    if (!reset || reset.usedAt) return
-    if (where.tokenHash === reset.tokenHash || where.accountId === reset.accountId) reset = null
+    if (matchesReset(where)) reset = null
   },
   async findOne({ where }) {
-    if (!reset || reset.usedAt || reset.tokenHash !== where.tokenHash || reset.expiresAt <= where.expiresAt.value) return null
+    if (!matchesReset(where)) return null
     return { ...reset, account: { ...currentAccount } }
   },
   async update(where, changes) {
-    if (!reset || reset.usedAt || reset.id !== where.id || reset.expiresAt <= where.expiresAt.value) {
-      return { affected: 0 }
-    }
+    if (!matchesReset(where)) return { affected: 0 }
     Object.assign(reset, changes)
     return { affected: 1 }
   },
@@ -169,6 +184,7 @@ before(async () => {
 beforeEach(async () => {
   currentAccount = { ...account }
   reset = null
+  nextResetId = 1
   emails.length = 0
   sessions.clear()
   app = await NestFactory.create(TestModule, { logger: false })
@@ -195,6 +211,12 @@ function postAuth(path, body) {
 const register = body => postAuth('register', body)
 const forgotPassword = email => postAuth('forgot-password', { email })
 const resetPassword = (token, newPassword) => postAuth('reset-password', { token, newPassword })
+
+async function assertAuthError(response, statusCode, message) {
+  assert.equal(response.status, statusCode)
+  assert.equal(response.headers.get('set-cookie'), null)
+  assert.deepEqual(await response.json(), { statusCode, error: response.statusText, message })
+}
 
 function login(body) {
   return fetch(`${baseUrl}/api/auth/login`, {
@@ -432,13 +454,16 @@ test('POST /api/auth/register creates an intern who can sign in without exposing
     ...registration, ...profile, email: ` ${registration.email} `, fullName: ` ${registration.fullName} `,
   })
   assert.equal(response.status, 201)
+  assert.equal(response.headers.get('cache-control'), 'no-store')
   assert.deepEqual(await response.json(), { message: 'Đăng ký thành công.' })
   assert.equal(response.headers.get('set-cookie'), null)
   assert.equal(sessions.size, 0)
+  assert.equal(currentAccount.email, registration.email)
   assert.equal(currentAccount.fullName, registration.fullName)
   assert.equal(currentAccount.roleId, internRole.id)
   assert.equal(currentAccount.password, undefined)
   assert.notEqual(currentAccount.passwordHash, password)
+  assert.ok(await verifyPassword(password, currentAccount.passwordHash))
   for (const [key, value] of Object.entries(profile)) assert.equal(currentAccount[key], value)
 
   const signedIn = await login({ email: registration.email, password })
@@ -446,34 +471,48 @@ test('POST /api/auth/register creates an intern who can sign in without exposing
   assert.deepEqual((await signedIn.json()).user.role, ['THUC_TAP_SINH'])
 })
 
-test('Registration rejects invalid fields and client-supplied privileges before creating an account', async context => {
+test('POST /api/auth/register rejects missing or invalid fields before creating an account', async context => {
   const create = context.mock.method(accounts, 'create')
   for (const changes of [
+    { email: undefined }, { password: undefined }, { password: 123456 },
     { email: 'invalid' }, { password: 'short' }, { password: 'á'.repeat(37) },
     { email: `${'a\uFE0F'.repeat(15)}@${'a'.repeat(55)}.${'b'.repeat(55)}.example.test` },
     { fullName: undefined }, { fullName: '   ' }, { fullName: 'a'.repeat(151) },
     { fullName: 'a\uFE0F'.repeat(76) },
     { phoneNumber: '090A234567' }, { gender: 'INVALID' }, { identityNumber: '123' },
     { dateOfBirth: '2003-02-29' }, { dateOfBirth: '9999-01-01' },
-    { role: 'QUAN_TRI' }, { roleId: 1 }, { status: 'HOAT_DONG' }, { rememberMe: true },
+    { rememberMe: true },
   ]) {
     assert.equal((await register({ ...registration, ...changes })).status, 400)
   }
   assert.equal(create.mock.callCount(), 0)
 })
 
+test('POST /api/auth/register rejects client-supplied roles and account status', async context => {
+  const create = context.mock.method(accounts, 'create')
+  for (const changes of [
+    { role: 'QUAN_TRI' }, { role: 'HR' }, { role: 'MENTOR' },
+    { roleId: 1 }, { role: { name: 'QUAN_TRI' } }, { status: 'HOAT_DONG' },
+  ]) {
+    const response = await register({ ...registration, ...changes })
+    assert.equal(response.status, 400)
+    assert.equal(response.headers.get('set-cookie'), null)
+  }
+  assert.equal(create.mock.callCount(), 0)
+  assert.equal(sessions.size, 0)
+})
+
 test('Registration rejects an existing email and a concurrent unique key violation', async context => {
   const create = context.mock.method(accounts, 'create')
-  const duplicate = await register({ ...registration, email: ` ${email} ` })
-  assert.equal(duplicate.status, 409)
+  const duplicate = await register({ ...registration, email: ` ${email.toUpperCase()} ` })
+  await assertAuthError(duplicate, 409, 'Email đã được sử dụng.')
   assert.equal(create.mock.callCount(), 0)
 
   context.mock.method(accountRepository, 'save', async () => {
     throw new QueryFailedError('INSERT', [], Object.assign(new Error('duplicate'), { code: 'ER_DUP_ENTRY' }))
   })
   const conflict = await register(registration)
-  assert.equal(conflict.status, 409)
-  assert.equal((await conflict.json()).message, 'Email hoặc số căn cước đã được sử dụng.')
+  await assertAuthError(conflict, 409, 'Email hoặc số căn cước đã được sử dụng.')
 })
 
 test('Registration cannot fall back to another role if the intern role is missing', async context => {
@@ -487,12 +526,14 @@ test('Forgot password returns the same response and sends a token only to the re
   const response = await forgotPassword(` ${email.toUpperCase()} `)
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('cache-control'), 'no-store')
+  assert.equal(response.headers.get('set-cookie'), null)
   const result = await response.json()
-  assert.deepEqual(Object.keys(result), ['message'])
+  assert.deepEqual(result, { message: 'Nếu email đã được đăng ký, bạn sẽ nhận được liên kết đặt lại mật khẩu.' })
   assert.equal(emails.length, 1)
   const { to, token, minutes } = emails[0]
   assert.equal(to, email)
   assert.match(token, /^[0-9a-f]{64}$/)
+  assert.equal(reset.accountId, account.id)
   assert.equal(reset.tokenHash, createHash('sha256').update(token).digest('hex'))
   assert.equal(reset.expiresAt - reset.createdAt, minutes * 60_000)
   assert.equal(minutes, 15)
@@ -505,6 +546,7 @@ test('Forgot password returns the same response and sends a token only to the re
   const accented = await forgotPassword('méntor@example.test')
   for (const other of [unknown, locked, accented]) {
     assert.equal(other.status, response.status)
+    assert.equal(other.headers.get('set-cookie'), null)
     assert.deepEqual(await other.json(), result)
   }
   assert.equal(emails.length, 1)
@@ -570,7 +612,36 @@ test('Recovery DTOs reject malformed tokens, invalid credentials and extra field
   assert.equal(currentAccount.passwordHash, account.passwordHash)
 })
 
-test('Only the latest unexpired link works for an active account and a different password', async () => {
+test('A newly registered intern can reset the password once and sign in only with the new password', async () => {
+  const { email, password } = registration
+  assert.equal((await register(registration)).status, 201)
+  assert.equal((await forgotPassword(email)).status, 200)
+  assert.equal(emails[0].to, email)
+  assert.equal(reset.accountId, currentAccount.id)
+
+  const { token } = emails[0]
+  const newPassword = 'new-intern-password'
+  const response = await resetPassword(token, newPassword)
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('cache-control'), 'no-store')
+  assert.equal(response.headers.get('set-cookie'), null)
+  assert.deepEqual(await response.json(), { message: 'Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại.' })
+  assert.ok(reset.usedAt instanceof Date)
+  assert.ok(await verifyPassword(newPassword, currentAccount.passwordHash))
+  assert.equal(currentAccount.password, undefined)
+  assert.equal(sessions.size, 0)
+
+  const reused = await resetPassword(token, 'another-password')
+  await assertAuthError(reused, 400, 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.')
+  assert.equal((await login({ email, password })).status, 401)
+  const signedIn = await login({ email, password: newPassword })
+  assert.equal(signedIn.status, 200)
+  const { user } = await signedIn.json()
+  assert.equal(user.email, email)
+  assert.deepEqual(user.role, ['THUC_TAP_SINH'])
+})
+
+test('Reset requires the latest link, an active account and a different password', async () => {
   await forgotPassword(email)
   await forgotPassword(email)
   const [first, last] = emails
@@ -579,11 +650,23 @@ test('Only the latest unexpired link works for an active account and a different
   assert.equal((await resetPassword(last.token, password)).status, 400)
   currentAccount.status = 'KHOA'
   assert.equal((await resetPassword(last.token, 'new-password')).status, 400)
-  currentAccount.status = 'HOAT_DONG'
-  reset.expiresAt = new Date(0)
-  assert.equal((await resetPassword(last.token, 'new-password')).status, 400)
   assert.equal(currentAccount.passwordHash, account.passwordHash)
-  assert.ok(!reset.usedAt)
+  assert.equal(reset.usedAt, null)
+})
+
+test('POST /api/auth/reset-password rejects an expired token without changing the password or session', async () => {
+  const signedIn = await login({ email, password })
+  const { accessToken } = await signedIn.json()
+  await forgotPassword(email)
+  const now = Date.now()
+  reset.createdAt = new Date(now - 16 * 60_000)
+  reset.expiresAt = new Date(now - 60_000)
+
+  const expired = await resetPassword(emails[0].token, 'new-password')
+  await assertAuthError(expired, 400, 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.')
+  assert.equal(currentAccount.passwordHash, account.passwordHash)
+  assert.equal(reset.usedAt, null)
+  assert.equal((await request('auth/me', accessToken)).status, 200)
 })
 
 test('Only one concurrent reset succeeds and revokes all old access and refresh tokens for that account', async () => {
@@ -642,20 +725,22 @@ test('Recovery limits apply to unknown emails and IPs separately from login', as
   assert.equal(limiter.consume('192.0.2.1'), 60)
 })
 
-test('POST /api/auth/login returns a signed token and the frontend user fields for each role', async (context) => {
-  const jwt = app.get(JwtService)
-  const lookup = context.mock.method(accounts, 'findForLogin')
-  for (const name of ['QUAN_TRI', 'HR', 'MENTOR', 'THUC_TAP_SINH']) {
-    lookup.mock.mockImplementationOnce(async () => ({ ...account, role: { name } }))
+for (const { id, email, role } of loginAccounts) {
+  test(`POST /api/auth/login returns a signed token and public user fields for ${role}`, async context => {
+    const jwt = app.get(JwtService)
+    const lookup = context.mock.method(accounts, 'findForLogin')
+    currentAccount = { ...account, id, email, role: { name: role }, identityNumber: '012345678901' }
     const response = await login({ email: ` ${email} `, password })
     assert.equal(response.status, 200)
     assert.equal(response.headers.get('cache-control'), 'no-store')
-    assert.deepEqual(lookup.mock.calls.at(-1).arguments, [email])
+    assert.deepEqual(lookup.mock.calls[0].arguments, [email])
 
     const result = await response.json()
     const token = jwt.verify(result.accessToken)
     const refreshToken = readRefreshToken(response)
     const refresh = jwt.verify(refreshToken, { secret: refreshSecret })
+    assert.deepEqual(Object.keys(token).sort(), ['exp', 'iat', 'jti', 'role', 'sid', 'sub', 'type'])
+    assert.deepEqual(Object.keys(refresh).sort(), ['exp', 'iat', 'jti', 'rememberMe', 'sid', 'sub', 'type'])
     assert.throws(() => jwt.verify(refreshToken), /invalid signature/)
     assert.throws(() => jwt.verify(result.accessToken, { secret: refreshSecret }), /invalid signature/)
     assert.equal(refresh.type, 'refresh')
@@ -663,19 +748,19 @@ test('POST /api/auth/login returns a signed token and the frontend user fields f
     assert.equal(refresh.sid, token.sid)
     assert.equal(sessions.get(token.sid).refreshTokenId, refresh.jti)
     assert.equal(refresh.exp - refresh.iat, 1209600)
-    assert.equal(token.sub, '7')
+    assert.equal(token.sub, String(id))
     assert.equal(token.type, 'access')
-    assert.equal(sessions.get(token.sid).accountId, 7)
+    assert.equal(sessions.get(token.sid).accountId, id)
     assert.equal(sessions.get(token.sid).expiresAt.getTime(), refresh.exp * 1000)
-    assert.deepEqual(token.role, [name])
+    assert.deepEqual(token.role, [role])
     assert.equal(token.exp - token.iat, 600)
     assert.throws(() => jwt.verify(result.accessToken, { clockTimestamp: token.exp }), /jwt expired/)
     assert.deepEqual(result, {
       accessToken: result.accessToken,
-      user: { accountNo: '7', email, role: [name], exp: token.exp },
+      user: { accountNo: String(id), email, role: [role], exp: token.exp },
     })
-  }
-})
+  })
+}
 
 test('POST /api/auth/login rejects malformed input before querying accounts', async (context) => {
   const lookup = context.mock.method(accounts, 'findForLogin')
@@ -699,9 +784,10 @@ test('POST /api/auth/login rejects malformed input before querying accounts', as
 test('POST /api/auth/login returns 401 for an unknown email or wrong password', async () => {
   const unknown = await login({ email: 'unknown@example.test', password })
   const incorrect = await login({ email, password: 'wrong-password' })
-  assert.equal(unknown.status, 401)
-  assert.equal(incorrect.status, 401)
-  assert.deepEqual(await unknown.json(), await incorrect.json())
+  for (const response of [unknown, incorrect]) {
+    await assertAuthError(response, 401, 'Email hoặc mật khẩu không chính xác.')
+  }
+  assert.equal(sessions.size, 0)
 })
 
 test('POST /api/auth/login distinguishes accents even with an accent-insensitive database', async (context) => {
@@ -712,19 +798,19 @@ test('POST /api/auth/login distinguishes accents even with an accent-insensitive
   assert.equal((await response.json()).user.email, email)
 })
 
-test('POST /api/auth/login returns 403 for a locked account after verifying the password', async (context) => {
-  context.mock.method(accounts, 'findForLogin', async () => ({ ...account, status: 'KHOA' }))
-  assert.equal((await login({ email, password: 'wrong-password' })).status, 401)
-  assert.equal((await login({ email, password })).status, 403)
+test('POST /api/auth/login returns 403 for a locked account after verifying the password', async () => {
+  currentAccount.status = 'KHOA'
+  const incorrect = await login({ email, password: 'wrong-password' })
+  await assertAuthError(incorrect, 401, 'Email hoặc mật khẩu không chính xác.')
+  await assertAuthError(await login({ email, password }), 403, 'Tài khoản đã bị khóa.')
+  assert.equal(sessions.size, 0)
 })
 
-test('POST /api/auth/login does not issue a token without a supported role', async (context) => {
-  const lookup = context.mock.method(accounts, 'findForLogin')
+test('POST /api/auth/login does not issue a token without a supported role', async () => {
   for (const role of [null, { name: '  ' }, { name: 'OTHER' }]) {
-    lookup.mock.mockImplementationOnce(async () => ({ ...account, role }))
+    currentAccount.role = role
     const response = await login({ email, password })
-    assert.equal(response.status, 403)
-    assert.equal((await response.json()).accessToken, undefined)
+    await assertAuthError(response, 403, 'Tài khoản chưa được cấp vai trò hợp lệ.')
   }
   assert.equal(sessions.size, 0)
 })
@@ -743,6 +829,8 @@ test('POST /api/auth/login throttles concurrent attempts and allows login after 
   const blocked = await login({ email: ` ${email.toUpperCase()} `, password })
   assert.equal(blocked.status, 429)
   assert.equal(blocked.headers.get('retry-after'), '18')
+  assert.equal(blocked.headers.get('set-cookie'), null)
+  assert.equal(sessions.size, 0)
   assert.match((await blocked.json()).message, /18 giây/)
   assert.equal(lookup.mock.callCount(), 5)
 
