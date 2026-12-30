@@ -1,8 +1,9 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common'
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { QueryFailedError, Repository } from 'typeorm'
+import { Not, QueryFailedError, Repository } from 'typeorm'
 import { CreateDepartmentDto } from './dto/create-department.dto'
 import { ListDepartmentsDto } from './dto/list-departments.dto'
+import { UpdateDepartmentDto } from './dto/update-department.dto'
 import { Department } from './entities/department.entity'
 
 @Injectable()
@@ -55,6 +56,48 @@ export class DepartmentsService {
       }
       throw error
     }
+  }
+
+  async update(id: number, input: UpdateDepartmentDto) {
+    const changes: UpdateDepartmentDto = {}
+    if (input.code !== undefined) changes.code = input.code
+    if (input.name !== undefined) changes.name = input.name
+    if (input.description !== undefined) changes.description = input.description || null
+    if (Object.keys(changes).length === 0) {
+      throw new BadRequestException('Cần cung cấp ít nhất một trường để cập nhật.')
+    }
+    if (!(await this.departments.findOneBy({ id }))) {
+      throw new NotFoundException('Phòng ban không tồn tại.')
+    }
+
+    const [codeExists, nameExists] = await Promise.all([
+      changes.code === undefined ? false : this.departments.existsBy({ id: Not(id), code: changes.code }),
+      changes.name === undefined ? false : this.departments.existsBy({ id: Not(id), name: changes.name }),
+    ])
+    if (codeExists || nameExists) {
+      throw new ConflictException({
+        message: 'Mã hoặc tên phòng ban đã tồn tại.',
+        errors: {
+          ...(codeExists ? { code: 'Mã phòng ban đã tồn tại.' } : {}),
+          ...(nameExists ? { name: 'Tên phòng ban đã tồn tại.' } : {}),
+        },
+      })
+    }
+
+    try {
+      // Update only supplied columns. Do not insert if another request deleted the row.
+      const result = await this.departments.update(id, changes)
+      if (result.affected === 0) throw new NotFoundException('Phòng ban không tồn tại.')
+    } catch (error) {
+      if (error instanceof QueryFailedError && error.driverError?.code === 'ER_DUP_ENTRY') {
+        throw new ConflictException('Mã hoặc tên phòng ban đã tồn tại.')
+      }
+      throw error
+    }
+
+    const department = await this.departments.findOneBy({ id })
+    if (!department) throw new NotFoundException('Phòng ban không tồn tại.')
+    return department
   }
 
   async remove(id: number): Promise<void> {

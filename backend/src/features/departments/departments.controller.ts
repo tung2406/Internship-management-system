@@ -1,8 +1,9 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common'
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query } from '@nestjs/common'
 import { DepartmentsService } from './departments.service'
 import { CreateDepartmentDto } from './dto/create-department.dto'
 import { ListDepartmentsDto } from './dto/list-departments.dto'
 import { DepartmentIdDto } from './dto/department-id.dto'
+import { UpdateDepartmentDto } from './dto/update-department.dto'
 
 @Controller('departments')
 export class DepartmentsController {
@@ -16,6 +17,11 @@ export class DepartmentsController {
   @Post()
   create(@Body() input: CreateDepartmentDto) {
     return this.departments.create(input)
+  }
+
+  @Patch(':id')
+  update(@Param() { id }: DepartmentIdDto, @Body() input: UpdateDepartmentDto) {
+    return this.departments.update(id, input)
   }
 
   @Delete(':id')
