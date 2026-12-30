@@ -37,12 +37,26 @@ Copy-Item .env.example .env
 | `DB_USER` | Mặc định là `root`. Có thể dùng tài khoản MySQL có quyền truy cập cơ sở dữ liệu. |
 | `DB_PASSWORD` | Mật khẩu của tài khoản MySQL |
 | `DB_ALLOW_PUBLIC_KEY_RETRIEVAL` | Mặc định `false`. Với MySQL local tại `127.0.0.1`, có thể đặt `true` khi driver báo `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`. |
+| `JWT_SECRET` | Bắt buộc. Khóa bí mật ngẫu nhiên dài ít nhất 32 ký tự. |
+| `JWT_EXPIRES_IN` | Thời hạn của access token tính bằng giây, mặc định `3600`. |
+| `ADMIN_EMAIL` | Email dùng để tạo quản trị viên đầu tiên. Để trống cả hai biến `ADMIN_*` để bỏ qua bước này. |
+| `ADMIN_PASSWORD` | Mật khẩu ban đầu của quản trị viên, tối thiểu 6 ký tự và tối đa 72 byte. |
+
+Tạo khóa một lần bằng lệnh sau và điền kết quả vào `JWT_SECRET` trong `.env`. Giữ khóa và mật khẩu ngoài Git.
+
+```bash
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
 
 Khởi động MySQL và tạo cơ sở dữ liệu trước khi chạy backend. TypeORM kết nối khi NestJS khởi động. Tạo cơ sở dữ liệu bằng tài khoản có quyền tạo database.
 
 ```sql
 CREATE DATABASE IF NOT EXISTS intern_management CHARACTER SET utf8mb4;
 ```
+
+Với database mới, chạy `npm run migration:run -w backend` theo mục 5 trước khi khởi động backend. Nếu đã nhập schema bằng SQL, kiểm tra hai bảng `tai_khoan`, `vai_tro` và vai trò `QUAN_TRI` trước khi cấu hình admin.
+
+Khi có đủ `ADMIN_EMAIL` và `ADMIN_PASSWORD`, backend chỉ tạo tài khoản nếu chưa có quản trị viên. Backend giữ nguyên mật khẩu của admin hiện có. Nếu email đã thuộc về tài khoản khác và chưa có admin, backend báo lỗi khi khởi động để tránh cấp nhầm quyền. Có thể xóa hai giá trị này khỏi `.env` sau lần tạo thành công.
 
 Nếu thay đổi cổng hoặc địa chỉ backend, tạo `frontend/.env.local` và đặt `VITE_API_URL` thành URL API tương ứng, bao gồm tiền tố `/api`.
 
@@ -69,8 +83,40 @@ npm run dev:frontend
 | Địa chỉ mặc định | Kết quả |
 |---|---|
 | [Frontend](http://localhost:5173) | Giao diện React |
+| `POST /api/auth/login` | Nhận JSON gồm `email` và `password`. HTTP 200 trả về `accessToken` và `user`. |
 | [`GET /api/health`](http://localhost:3000/api/health) | HTTP 200 nếu API đang chạy |
 | [`GET /api/health/db`](http://localhost:3000/api/health/db) | HTTP 200 nếu kết nối MySQL thành công, HTTP 503 nếu không kết nối được |
+
+### Đăng nhập
+
+`POST /api/auth/login` nhận JSON gồm `email` (tối đa 150 ký tự sau khi bỏ khoảng trắng ở hai đầu) và `password` (ít nhất 6 ký tự, tối đa 72 byte UTF-8). API phân biệt dấu trong email và bỏ qua khác biệt chữ hoa, chữ thường. Frontend tự xử lý tùy chọn ghi nhớ đăng nhập.
+
+Ví dụ phản hồi HTTP 200 với tài khoản người hướng dẫn
+
+```json
+{
+  "accessToken": "<JWT>",
+  "user": {
+    "accountNo": "7",
+    "email": "mentor@example.test",
+    "role": ["MENTOR"],
+    "exp": 1800000000
+  }
+}
+```
+
+`user.accountNo` là ID tài khoản dạng chuỗi, `user.email` là email đã lưu, `user.role` chứa mã vai trò trong `vai_tro` và `user.exp` là thời điểm JWT hết hạn (Unix giây). JWT chứa `sub` trùng với `accountNo`, `role`, `iat` và `exp`.
+
+| HTTP | Trường hợp |
+|---|---|
+| 400 | Dữ liệu sai định dạng, thiếu hoặc thừa trường. |
+| 401 | Email hoặc mật khẩu không chính xác. |
+| 403 | Mật khẩu đúng nhưng tài khoản bị khóa hoặc chưa được cấp vai trò. |
+| 429 | Vượt giới hạn đăng nhập. Header `Retry-After` và trường `message` cho biết số giây cần chờ. |
+
+API đếm các yêu cầu vượt qua kiểm tra DTO trong từng khoảng 60 giây tính từ lần thử đầu tiên. Mỗi email được thử tối đa 5 lần. Đăng nhập thành công đặt lại bộ đếm của email. Mỗi IP được gửi tối đa 30 yêu cầu trong 60 giây, kể cả khi đăng nhập thành công.
+
+Bộ đếm nằm trong bộ nhớ từng tiến trình backend và được xóa khi khởi động lại. Khi chạy nhiều tiến trình, cần dùng kho lưu trữ chung nếu muốn áp dụng cùng một giới hạn trên toàn hệ thống.
 
 ## 4. Kiểm thử và build
 
@@ -80,7 +126,7 @@ npm run build
 npm run start:backend
 ```
 
-`npm test` kiểm thử các endpoint trạng thái với dịch vụ cơ sở dữ liệu mô phỏng. `npm run build` tạo bản build của cả hai workspace. `npm run start:backend` chạy bản build NestJS và cần kết nối MySQL.
+`npm test` kiểm thử trạng thái hệ thống, đăng nhập và khởi tạo admin với dữ liệu mô phỏng. `npm run build` tạo bản build của cả hai workspace. `npm run start:backend` chạy bản build NestJS và cần kết nối MySQL.
 
 ## 5. TypeORM và migration
 
@@ -136,9 +182,11 @@ backend/
       data-source.ts       Cấu hình cho CLI migration
       migrations/          Các migration
     health/               Module kiểm tra trạng thái API và MySQL
-    features/            Các module nghiệp vụ khi bổ sung tính năng
-    shared/              Thành phần dùng chung khi cần
-  test/                   Kiểm thử HTTP cho backend
+    features/
+      accounts/           Entity tài khoản, vai trò và AccountsService dùng chung
+      auth/               Đăng nhập và cấu hình JWT
+    shared/               Hàm băm và kiểm tra mật khẩu bằng bcrypt
+  test/                   Kiểm thử backend
 frontend/
   src/         Giao diện React và API client
 .env.example   Mẫu cấu hình backend

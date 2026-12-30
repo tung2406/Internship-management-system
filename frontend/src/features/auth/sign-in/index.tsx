@@ -35,15 +35,13 @@ export function SignIn({ redirectTo }: SignInProps) {
         <CardFooter className='flex flex-col gap-4 pt-0'>
           <Separator />
           <p className='text-center text-xs leading-relaxed text-muted-foreground'>
-            Chưa có tài khoản? Vui lòng liên hệ quản trị viên để được cấp quyền
-            truy cập, hoặc{' '}
+            Chưa có tài khoản?{' '}
             <Link
-              to='/'
+              to='/sign-up'
               className='rounded-xs font-medium text-foreground underline underline-offset-4 transition-colors hover:text-primary focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none'
             >
-              quay về trang chủ
+              Đăng ký
             </Link>
-            .
           </p>
         </CardFooter>
       </Card>
