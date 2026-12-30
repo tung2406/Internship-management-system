@@ -2,15 +2,17 @@ const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const { plainToInstance } = require('class-transformer')
 const { validate } = require('class-validator')
-const { QueryFailedError } = require('typeorm')
+const { Not, QueryFailedError } = require('typeorm')
 const { DepartmentsService } = require('../dist/features/departments/departments.service.js')
 const { CreateDepartmentDto } = require('../dist/features/departments/dto/create-department.dto.js')
 const { ListDepartmentsDto } = require('../dist/features/departments/dto/list-departments.dto.js')
 const { DepartmentIdDto } = require('../dist/features/departments/dto/department-id.dto.js')
+const { UpdateDepartmentDto } = require('../dist/features/departments/dto/update-department.dto.js')
 
 const department = { id: 1, code: 'IT', name: 'Công nghệ thông tin', description: null }
 
 function setup(context) {
+  let current = { ...department }
   const query = {}
   for (const method of ['where', 'orderBy', 'skip', 'take']) {
     query[method] = context.mock.fn(() => query)
@@ -22,6 +24,11 @@ function setup(context) {
     create: context.mock.fn(input => input),
     save: context.mock.fn(async input => ({ id: 1, ...input })),
     delete: context.mock.fn(async () => ({ affected: 1 })),
+    findOneBy: context.mock.fn(async () => current),
+    update: context.mock.fn(async (_id, changes) => {
+      current = { ...current, ...changes }
+      return { affected: 1 }
+    }),
   }
   return { service: new DepartmentsService(repository), repository, query }
 }
@@ -99,6 +106,98 @@ test('create preserves database failures unrelated to duplicate keys', async con
 })
 
 const validationOptions = { whitelist: true, forbidNonWhitelisted: true }
+
+test('update changes only supplied fields and returns the updated department', async context => {
+  const { service, repository } = setup(context)
+  const changes = { code: 'TECH', name: 'Công nghệ', description: 'Mô tả mới' }
+  assert.deepEqual(await service.update(1, changes), { id: 1, ...changes })
+  assert.deepEqual(repository.update.mock.calls[0].arguments, [1, changes])
+  assert.deepEqual(await service.update(1, { description: null }), { id: 1, ...changes, description: null })
+  assert.deepEqual(repository.update.mock.calls[1].arguments, [1, { description: null }])
+  assert.deepEqual(await service.update(1, { description: '' }), { id: 1, ...changes, description: null })
+})
+
+test('update allows unchanged code and name and excludes the current department from duplicates', async context => {
+  const { service, repository } = setup(context)
+  assert.deepEqual(await service.update(1, { code: department.code, name: department.name }), department)
+  assert.deepEqual(repository.existsBy.mock.calls.map(call => call.arguments[0]), [
+    { id: Not(1), code: department.code }, { id: Not(1), name: department.name },
+  ])
+})
+
+test('update rejects an empty body before accessing the repository', async context => {
+  const { service, repository } = setup(context)
+  await assert.rejects(service.update(1, {}), error => error.getStatus() === 400)
+  assert.equal(repository.findOneBy.mock.callCount(), 0)
+  assert.equal(repository.update.mock.callCount(), 0)
+})
+
+test('update returns not found for a missing department without writing', async context => {
+  const { service, repository } = setup(context)
+  repository.findOneBy.mock.mockImplementation(async () => null)
+  await assert.rejects(service.update(1, { name: 'New' }), error => error.getStatus() === 404)
+  assert.equal(repository.update.mock.callCount(), 0)
+})
+
+test('update reports conflicting fields without writing', async context => {
+  for (const fields of [['code'], ['name'], ['code', 'name']]) {
+    const { service, repository } = setup(context)
+    repository.existsBy.mock.mockImplementation(async where => fields.some(field => field in where))
+    await assert.rejects(service.update(1, { code: 'HR', name: 'Nhân sự' }), error => {
+      assert.equal(error.getStatus(), 409)
+      assert.deepEqual(Object.keys(error.getResponse().errors), fields)
+      return true
+    })
+    assert.equal(repository.update.mock.callCount(), 0)
+  }
+})
+
+test('update translates concurrent duplicate writes into a conflict', async context => {
+  const { service, repository } = setup(context)
+  repository.update.mock.mockImplementation(async () => {
+    throw new QueryFailedError('UPDATE', [], Object.assign(new Error('duplicate'), { code: 'ER_DUP_ENTRY' }))
+  })
+  await assert.rejects(service.update(1, { code: 'HR' }), error => error.getStatus() === 409)
+})
+
+test('update returns not found if the department is deleted during the request', async context => {
+  const { service, repository } = setup(context)
+  repository.update.mock.mockImplementation(async () => ({ affected: 0 }))
+  await assert.rejects(service.update(1, { name: 'New' }), error => error.getStatus() === 404)
+  assert.equal(repository.save.mock.callCount(), 0)
+})
+
+test('update returns not found if the department disappears before the response lookup', async context => {
+  const { service, repository } = setup(context)
+  repository.findOneBy.mock.mockImplementationOnce(async () => department)
+  repository.findOneBy.mock.mockImplementationOnce(async () => null)
+  await assert.rejects(service.update(1, { name: 'New' }), error => error.getStatus() === 404)
+})
+
+test('update preserves unrelated database failures', async context => {
+  const { service, repository } = setup(context)
+  const failure = new Error('Connection lost')
+  repository.update.mock.mockImplementation(async () => { throw failure })
+  await assert.rejects(service.update(1, { name: 'New' }), error => error === failure)
+})
+
+test('UpdateDepartmentDto validates partial fields and trims text', async () => {
+  for (const input of [{ code: ' IT ' }, { name: ' Công nghệ ' }, { description: null }]) {
+    const dto = plainToInstance(UpdateDepartmentDto, input)
+    assert.deepEqual(await validate(dto, validationOptions), [])
+    for (const field of ['code', 'name']) {
+      if (input[field] !== undefined) assert.equal(dto[field], input[field].trim())
+    }
+  }
+  for (const input of [
+    { code: null }, { name: null }, { code: ' ' }, { name: '' }, { code: 1 },
+    { code: 'a'.repeat(21) }, { name: 'a'.repeat(151) },
+    { description: 'a'.repeat(501) }, { description: 1 }, { id: 2 },
+  ]) {
+    assert.ok((await validate(plainToInstance(UpdateDepartmentDto, input), validationOptions)).length > 0,
+      JSON.stringify(input))
+  }
+})
 
 test('remove deletes the requested department', async context => {
   const { service, repository } = setup(context)
