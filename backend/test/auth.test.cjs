@@ -18,6 +18,8 @@ const { PasswordReset } = require('../dist/features/auth/entities/password-reset
 const { PasswordResetMailer } = require('../dist/features/auth/password-reset-mailer.js')
 const { JwtConfig } = require('../dist/features/auth/jwt.config.js')
 const { LoginRateLimiter, PasswordRecoveryRateLimiter, RegistrationRateLimiter } = require('../dist/features/auth/login-rate-limiter.js')
+const { InternshipProgramsController } = require('../dist/features/internship-programs/internship-programs.controller.js')
+const { InternshipProgramsService } = require('../dist/features/internship-programs/internship-programs.service.js')
 const { hashPassword, verifyPassword } = require('../dist/shared/password.js')
 
 const email = 'mentor@example.test'
@@ -179,11 +181,12 @@ const settings = {
 class TestModule {}
 Module({
   imports: [JwtModule.register({ secret })],
-  controllers: [AuthController, GuardTestController],
+  controllers: [AuthController, GuardTestController, InternshipProgramsController],
   providers: [
     AuthService,
     LoginRateLimiter,
     RegistrationRateLimiter,
+    { provide: InternshipProgramsService, useValue: { create: async input => input } },
     PasswordRecoveryRateLimiter,
     { provide: PasswordResetMailer, useValue: mailer },
     { provide: getRepositoryToken(PasswordReset), useValue: resetRepository },
@@ -622,6 +625,20 @@ test('Registration limits are independent of login and expire after one minute',
   assert.equal(limiter.consume('192.0.2.1', 'other@example.test'), 60)
   now += 60000
   assert.equal((await register(duplicate)).status, 409)
+})
+
+test('Only HR can create internship programs, using the current role', async () => {
+  const create = token => fetch(`${baseUrl}/api/internship-programs`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
+    body: JSON.stringify({ name: 'Thực tập', code: 'TT', departmentId: 1, studentCapacity: 5 }),
+  })
+  assert.equal((await create()).status, 401)
+  const { accessToken } = await (await login({ email, password })).json()
+  for (const name of ['MENTOR', 'HR', 'THUC_TAP_SINH', 'QUAN_TRI']) {
+    currentAccount.role = { name }
+    assert.equal((await create(accessToken)).status, name === 'HR' ? 201 : 403)
+  }
 })
 
 test('POST /api/auth/register rejects client-supplied roles and account status', async context => {
