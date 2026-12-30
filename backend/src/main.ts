@@ -1,11 +1,11 @@
-import { ValidationPipe } from '@nestjs/common'
+import { type NestApplicationOptions, ValidationPipe } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { NestFactory } from '@nestjs/core'
 import { AppModule } from './app.module'
 import { getFrontendOrigins } from './features/auth/guards/origin.guard'
 
-async function bootstrap() {
-  const app = await NestFactory.create(AppModule)
+export async function createApp(options?: NestApplicationOptions) {
+  const app = await NestFactory.create(AppModule, options)
   const config = app.get(ConfigService)
 
   app.setGlobalPrefix('api')
@@ -21,9 +21,14 @@ async function bootstrap() {
     credentials: true,
     exposedHeaders: ['Retry-After'],
   })
-  app.enableShutdownHooks()
+  return app
+}
 
+async function bootstrap() {
+  const app = await createApp()
+  const config = app.get(ConfigService)
+  app.enableShutdownHooks()
   await app.listen(Number(config.get<string>('PORT') || '3000'))
 }
 
-void bootstrap()
+if (require.main === module) void bootstrap()

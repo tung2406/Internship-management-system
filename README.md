@@ -245,7 +245,26 @@ npm run build
 npm run start:backend
 ```
 
-`npm test` chạy bộ kiểm thử backend với dữ liệu mô phỏng. `node --test frontend/test/*.test.mjs` kiểm tra khôi phục phiên, vai trò và xử lý refresh của Axios. `npm run build` tạo bản build của cả hai workspace. `npm run start:backend` chạy bản build NestJS và cần kết nối MySQL.
+`npm test` chạy bộ kiểm thử backend với dữ liệu mô phỏng. `node --test frontend/test/*.test.mjs` kiểm tra khôi phục phiên, quyền vào trang và xử lý refresh của Axios. `npm run build` tạo bản build của cả hai workspace. `npm run start:backend` chạy bản build NestJS và cần kết nối MySQL.
+
+### Kiểm thử tích hợp Auth với MySQL
+
+Bật MySQL local, cấu hình kết nối trong `.env` theo mục 2 và giữ nguyên `DB_NAME` của môi trường phát triển. Tài khoản MySQL cần quyền tạo database, bảng và trigger.
+
+```bash
+npm run test:auth
+```
+
+[Bộ kiểm thử Auth](backend/integration/auth.mjs) tự khởi động NestJS, chạy migration trên `intern_management_auth_test` và gọi API qua Axios của frontend. Mỗi ca chỉ dọn dữ liệu của tài khoản vừa tạo. Test nhận liên kết đặt lại mật khẩu trước bước gửi SMTP nên không cần máy chủ thư.
+
+Để thử thủ công, chạy `npm run start:auth-test`. API test dùng `http://127.0.0.1:3100/api`, nhận `Origin: http://127.0.0.1:5174` và gửi thư tới SMTP local ở `127.0.0.1:1025`. Access Token có hạn 15 giây, Refresh Token có hạn 1 giờ. Mỗi lần khởi động lại server test cần đăng nhập lại.
+
+Chạy frontend trong cửa sổ PowerShell riêng rồi mở [trang đăng ký](http://127.0.0.1:5174/sign-up).
+
+```powershell
+$env:VITE_API_URL = 'http://127.0.0.1:3100/api'
+npm run dev -w frontend -- --host 127.0.0.1 --port 5174 --strictPort
+```
 
 ## 5. TypeORM và migration
 

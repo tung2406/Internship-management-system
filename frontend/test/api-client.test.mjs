@@ -14,7 +14,7 @@ before(async () => {
     root,
     configFile: false,
     resolve: { alias: { '@': resolve(root, 'src') } },
-    server: { middlewareMode: true, hmr: false, watch: null },
+    server: { middlewareMode: true, hmr: false, ws: false, watch: null },
     optimizeDeps: { noDiscovery: true },
   })
   axios.defaults.adapter = config => respond(config)
@@ -38,6 +38,33 @@ const user = { accountNo: '7', role: ['HR'], exp: 2000000000 }
 const auth = () => store.getState().auth
 
 beforeEach(() => auth().setAccessToken(expired, false))
+
+test('Private routes restore the target after login and enforce the sidebar roles', async () => {
+  const routes = [
+    ['dashboard/route', '/dashboard', []],
+    ['profile', '/profile', []],
+    ['departments', '/departments', ['QUAN_TRI', 'HR']],
+    ['admin/route', '/admin/accounts', ['QUAN_TRI']],
+    ['hr/route', '/hr/programs', ['HR']],
+  ]
+  for (const [file, href, roles] of routes) {
+    const { Route } = await vite.ssrLoadModule(`/src/routes/${file}.tsx`)
+    const visit = () => Route.options.beforeLoad({ location: { href } })
+    auth().reset()
+    assert.throws(
+      visit,
+      error =>
+        error.options?.to === '/sign-in' &&
+        error.options.search.redirect === href
+    )
+    auth().setAccessToken(renewed)
+    for (const role of ['QUAN_TRI', 'HR', 'MENTOR', 'THUC_TAP_SINH']) {
+      auth().setUser({ ...user, role: [role] })
+      if (!roles.length || roles.includes(role)) assert.doesNotThrow(visit)
+      else assert.throws(visit, error => error.options?.to === '/dashboard')
+    }
+  }
+})
 
 function reject(config, status) {
   const data = status === 410 ? { code: 'ACCESS_TOKEN_EXPIRED' } : {}
@@ -151,6 +178,20 @@ test('A second 410 stops after one retry and an ordinary 403 never triggers refr
   )
   assert.equal(refreshes, 1)
   assert.equal(auth().accessToken, renewed)
+})
+
+test('A 410 without ACCESS_TOKEN_EXPIRED does not trigger refresh', async () => {
+  const calls = []
+  respond = async config => {
+    calls.push(config.url)
+    throw new AxiosError('Gone', undefined, config, null, {
+      status: 410,
+      data: { message: 'Gone' },
+    })
+  }
+  await assert.rejects(api.apiClient.get('/departments'), { status: 410 })
+  assert.deepEqual(calls, ['/departments'])
+  assert.equal(auth().accessToken, expired)
 })
 
 test('Logout during startup refresh prevents a late response from restoring the session', async () => {
