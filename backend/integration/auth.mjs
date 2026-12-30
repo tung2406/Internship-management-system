@@ -239,21 +239,43 @@ test('A later expiry uses the rotated cookie and starts a new refresh', async t 
   }
 })
 
-test('Reload restores the saved session via /me, then via refresh after expiry', async t => {
+test('Reload restores the session with the HttpOnly cookie without persisting a JWT', async t => {
   const { user, accessToken } = await login()
+  assert.ok(!document.cookie.includes(accessToken))
+  assert.match(document.cookie, /SameSite=Lax/)
+  const originalCookie = refreshCookie
   await loadFrontend()
   assert.equal(auth().user, null)
+  assert.equal(auth().accessToken, '')
   assert.equal(await api.restoreSession(), true)
-  assert.deepEqual(auth().user, user)
-  assert.deepEqual(calls, ['/auth/me'])
+  assert.equal(auth().user.accountNo, user.accountNo)
+  assert.notEqual(refreshCookie, originalCookie)
+  assert.deepEqual(calls, ['/auth/refresh-token'])
 
   expireAccessToken(t)
   await loadFrontend()
   assert.equal(await api.restoreSession(), true)
-  assert.deepEqual(calls, ['/auth/me', '/auth/refresh-token'])
+  assert.deepEqual(calls, ['/auth/refresh-token', '/auth/refresh-token'])
   assert.notEqual(auth().accessToken, accessToken)
   assert.equal(auth().user.email, user.email)
   assert.equal(auth().rememberMe, true)
+})
+
+test('Upgrading replaces the old JS-readable token with a hint and verifies the session', async () => {
+  const { accessToken, user } = await login(false)
+  const old = encodeURIComponent(JSON.stringify({ accessToken, rememberMe: false }))
+  document.cookie = `thisisjustarandomstring=${old}`
+  await loadFrontend()
+  assert.match(document.cookie, /^ims_session=/)
+  assert.ok(!document.cookie.includes(accessToken))
+  assert.doesNotMatch(document.cookie, /max-age=/)
+  assert.equal(auth().accessToken, '')
+  assert.equal(auth().user, null)
+  assert.equal(await api.restoreSession(), true)
+  assert.deepEqual(calls, ['/auth/refresh-token'])
+  assert.notEqual(auth().accessToken, accessToken)
+  assert.equal(auth().user.accountNo, user.accountNo)
+  assert.equal(auth().rememberMe, false)
 })
 
 test('Logout clears cookies and revokes the MySQL session, including after reload', async () => {

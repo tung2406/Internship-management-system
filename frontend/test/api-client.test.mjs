@@ -146,6 +146,29 @@ test('New passwords use the same character and byte limits, including Unicode', 
   )
 })
 
+test('The browser stores only a session hint and respects remember me', t => {
+  globalThis.document = { cookie: '' }
+  t.after(() => {
+    delete globalThis.document
+  })
+  for (const remember of [true, false]) {
+    auth().setAccessToken(renewed, remember)
+    assert.match(document.cookie, /^ims_session=/)
+    assert.match(document.cookie, /SameSite=Lax/)
+    assert.equal(document.cookie.includes('max-age='), remember)
+    assert.equal(document.cookie.includes(renewed), false)
+    assert.deepEqual(
+      JSON.parse(
+        decodeURIComponent(document.cookie.split(';')[0].split('=')[1])
+      ),
+      {
+        sessionId: 'first',
+        rememberMe: remember,
+      }
+    )
+  }
+})
+
 test('Registration posts to the public endpoint without changing the session', async () => {
   const payload = {
     email: 'intern@example.test',
