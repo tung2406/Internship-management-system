@@ -13,6 +13,9 @@ export class LoginSession {
   @JoinColumn({ name: 'id_tai_khoan' })
   account!: Account
 
+  @Column({ name: 'ma_refresh_token', type: 'char', length: 36, nullable: true })
+  refreshTokenId!: string | null
+
   @Column({ name: 'het_han_luc', type: 'datetime' })
   expiresAt!: Date
 

@@ -19,6 +19,7 @@ const { hashPassword } = require('../dist/shared/password.js')
 
 const email = 'mentor@example.test'
 const password = 'test-password'
+const origin = 'http://localhost:5173'
 const account = { id: 7, email, status: 'HOAT_DONG', role: { name: 'MENTOR' } }
 let currentAccount
 const accounts = {
@@ -26,6 +27,18 @@ const accounts = {
 }
 const sessions = new Map()
 const sessionRepository = {
+  manager: {
+    async transaction(work) {
+      const before = structuredClone(sessions)
+      try {
+        return await work({ getRepository: () => sessionRepository })
+      } catch (error) {
+        sessions.clear()
+        for (const [id, session] of before) sessions.set(id, session)
+        throw error
+      }
+    },
+  },
   insert: async session => sessions.set(session.id, session),
   findOne: async ({ where }) => {
     const session = sessions.get(where.id)
@@ -34,9 +47,10 @@ const sessionRepository = {
   },
   update: async (where, changes) => {
     const session = sessions.get(where.id)
-    if (session && session.accountId === where.accountId && !session.revokedAt) {
-      Object.assign(session, changes)
-    }
+    if (!session || session.accountId !== where.accountId || session.revokedAt) return { affected: 0 }
+    if (where.refreshTokenId && session.refreshTokenId !== where.refreshTokenId) return { affected: 0 }
+    Object.assign(session, changes)
+    return { affected: 1 }
   },
 }
 const departments = {
@@ -49,6 +63,7 @@ const departments = {
 const secret = randomBytes(32).toString('hex')
 const refreshSecret = randomBytes(32).toString('hex')
 const settings = {
+  FRONTEND_ORIGIN: origin,
   JWT_ACCESS_SECRET: secret,
   JWT_ACCESS_EXPIRES_IN: '600',
   JWT_REFRESH_SECRET: refreshSecret,
@@ -56,7 +71,7 @@ const settings = {
 }
 class TestModule {}
 Module({
-  imports: [JwtModule.register({ secret, signOptions: { expiresIn: 600 } })],
+  imports: [JwtModule.register({ secret })],
   controllers: [AuthController, DepartmentsController],
   providers: [
     AuthService,
@@ -96,7 +111,7 @@ afterEach(async () => {
 function login(body) {
   return fetch(`${baseUrl}/api/auth/login`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Origin: origin },
     body: JSON.stringify(body),
   })
 }
@@ -109,13 +124,24 @@ function request(path, token, method = 'GET', body) {
   })
 }
 
-function refresh(refreshToken) {
-  return fetch(`${baseUrl}/api/auth/refresh_token`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refreshToken }),
+function readRefreshToken(response) {
+  const cookie = response.headers.get('set-cookie')
+  assert.match(cookie, /^refreshToken=.+; Path=\/api\/auth; HttpOnly; SameSite=Lax/)
+  return cookie.split(';')[0].slice('refreshToken='.length)
+}
+
+function postSession(path, refreshToken, accessToken) {
+  const headers = { Origin: origin }
+  if (refreshToken) headers.Cookie = `other=test; refreshToken=${refreshToken}`
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`
+  return fetch(`${baseUrl}/api/auth/${path}`, {
+    method: 'POST',
+    headers,
   })
 }
+
+const refresh = token => postSession('refresh-token', token)
+const logout = (token, access) => postSession('logout', token, access)
 
 test('JWT configuration rejects missing, short or shared keys and invalid lifetimes', () => {
   for (const invalid of [
@@ -127,9 +153,11 @@ test('JWT configuration rejects missing, short or shared keys and invalid lifeti
   }
 })
 
-test('PUT /api/auth/refresh_token renews access after 410 with the current role and original session', async (context) => {
+test('POST /api/auth/refresh-token rotates the cookie after 410 with the current role and original session', async (context) => {
   const jwt = app.get(JwtService)
-  const { accessToken, refreshToken } = await (await login({ email, password })).json()
+  const signedIn = await login({ email, password })
+  const refreshToken = readRefreshToken(signedIn)
+  const { accessToken } = await signedIn.json()
   const original = jwt.verify(accessToken)
   const now = original.exp * 1000
   context.mock.method(Date, 'now', () => now)
@@ -140,6 +168,13 @@ test('PUT /api/auth/refresh_token renews access after 410 with the current role 
   assert.equal(response.headers.get('cache-control'), 'no-store')
   const result = await response.json()
   const renewed = jwt.verify(result.accessToken)
+  const nextToken = readRefreshToken(response)
+  const previous = jwt.verify(refreshToken, { secret: refreshSecret })
+  const next = jwt.verify(nextToken, { secret: refreshSecret })
+  assert.notEqual(next.jti, previous.jti)
+  assert.equal(next.jti, sessions.get(original.sid).refreshTokenId)
+  assert.equal(next.exp, previous.exp)
+  assert.equal(next.sid, original.sid)
   assert.equal(renewed.sid, original.sid)
   assert.equal(renewed.exp, original.exp + 600)
   assert.deepEqual(renewed.role, ['HR'])
@@ -147,112 +182,157 @@ test('PUT /api/auth/refresh_token renews access after 410 with the current role 
   assert.equal(result.refreshToken, undefined)
   assert.equal(sessions.size, 1)
   assert.equal((await request('auth/me', result.accessToken)).status, 200)
-  assert.equal((await refresh(refreshToken)).status, 200)
+  assert.equal((await refresh(nextToken)).status, 200)
 })
 
 test('Refresh checks signature, type, expiry, session ownership and account status', async () => {
-  const { accessToken, refreshToken } = await (await login({ email, password })).json()
+  const signedIn = await login({ email, password })
+  const refreshToken = readRefreshToken(signedIn)
+  const { accessToken } = await signedIn.json()
   const jwt = app.get(JwtService)
   const { sub, sid } = jwt.verify(accessToken)
-  const claims = { sub, sid, type: 'refresh' }
+  const claims = { sub, sid, type: 'refresh', jti: sessions.get(sid).refreshTokenId }
+  const options = { secret: refreshSecret, expiresIn: 600 }
   assert.equal((await request('auth/me', refreshToken)).status, 401)
   for (const token of [
-    undefined, 'bad', accessToken, jwt.sign(claims),
-    jwt.sign({ ...claims, type: 'access' }, { secret: refreshSecret }),
-    jwt.sign(claims, { secret: refreshSecret, expiresIn: -1 }),
-    jwt.sign({ ...claims, sub: '8' }, { secret: refreshSecret }),
-    jwt.sign({ ...claims, sid: randomUUID() }, { secret: refreshSecret }),
+    undefined, 'bad', accessToken, jwt.sign(claims, { expiresIn: 600 }),
+    jwt.sign({ ...claims, type: 'access' }, options),
+    jwt.sign(claims, { ...options, expiresIn: -1 }),
+    jwt.sign(claims, { secret: refreshSecret }),
+    jwt.sign({ ...claims, jti: undefined }, options),
+    jwt.sign({ ...claims, jti: 'abc' }, options),
+    jwt.sign({ ...claims, sub: '8' }, options),
+    jwt.sign({ ...claims, sid: randomUUID() }, options),
   ]) {
     assert.equal((await refresh(token)).status, 401)
   }
-  assert.equal((await refresh(123)).status, 400)
+  assert.equal((await fetch(`${baseUrl}/api/auth/refresh-token`, {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refreshToken }),
+  })).status, 401)
   currentAccount.status = 'KHOA'
   assert.equal((await refresh(refreshToken)).status, 403)
   currentAccount.status = 'HOAT_DONG'
   currentAccount.role = null
   assert.equal((await refresh(refreshToken)).status, 403)
+  assert.equal(sessions.get(sid).refreshTokenId, claims.jti)
   currentAccount.role = account.role
   sessions.get(sid).expiresAt = new Date(0)
   assert.equal((await refresh(refreshToken)).status, 401)
 })
 
-test('DELETE /api/auth/logout revokes only the specified session, including renewed access', async () => {
-  const first = await (await login({ email, password })).json()
-  const second = await (await login({ email, password })).json()
-  const renewed = await (await refresh(first.refreshToken)).json()
-  assert.notEqual(renewed.accessToken, first.accessToken)
-  const logout = token => request('auth/logout', first.accessToken, 'DELETE', { refreshToken: token })
-  assert.equal((await logout(first.accessToken)).status, 401)
-  assert.equal((await request('auth/me', first.accessToken)).status, 200)
-  assert.equal((await logout(first.refreshToken)).status, 200)
-  assert.equal((await logout(first.refreshToken)).status, 200)
-  assert.equal((await request('auth/me', first.accessToken)).status, 401)
+test('Reusing a rotated token revokes just that session, including its latest tokens', async () => {
+  const first = await login({ email, password })
+  const other = await login({ email, password })
+  const token = readRefreshToken(first)
+  const rotated = await refresh(token)
+  const { accessToken } = await rotated.json()
+  const replay = await refresh(token)
+  assert.equal(replay.status, 401)
+  assert.equal((await replay.json()).code, 'REFRESH_TOKEN_REUSED')
+  assert.equal(replay.headers.get('set-cookie'), null)
+  assert.equal((await refresh(readRefreshToken(rotated))).status, 401)
+  assert.equal((await request('auth/me', accessToken)).status, 401)
+  assert.equal((await refresh(readRefreshToken(other))).status, 200)
+})
+
+test('Only one of two concurrent refreshes can rotate the same token', async () => {
+  const token = readRefreshToken(await login({ email, password }))
+  const responses = await Promise.all([refresh(token), refresh(token)])
+  assert.deepEqual(responses.map(r => r.status).sort(), [200, 401])
+  const rotated = responses.find(r => r.ok)
+  assert.equal((await refresh(readRefreshToken(rotated))).status, 401)
+})
+
+test('Cookie endpoints reject missing, null or untrusted origins before changing sessions', async () => {
+  const token = readRefreshToken(await login({ email, password }))
+  for (const path of ['login', 'refresh-token', 'logout']) {
+    for (const value of [undefined, 'null', 'https://example.test', 'http://localhost:51730']) {
+      const headers = { Cookie: `refreshToken=${token}`, 'Content-Type': 'application/json' }
+      if (value) headers.Origin = value
+      const response = await fetch(`${baseUrl}/api/auth/${path}`, {
+        method: 'POST', headers, body: JSON.stringify({ email, password }),
+      })
+      assert.equal(response.status, 403)
+      assert.equal(response.headers.get('set-cookie'), null)
+    }
+  }
+  assert.equal(sessions.size, 1)
+  assert.equal((await refresh(token)).status, 200)
+})
+
+test('POST /api/auth/logout revokes only the cookie session, including renewed access', async () => {
+  const first = await login({ email, password })
+  const second = await login({ email, password })
+  const { accessToken } = await first.json()
+  const rotated = await refresh(readRefreshToken(first))
+  const renewed = await rotated.json()
+  assert.notEqual(renewed.accessToken, accessToken)
+  assert.equal((await logout(accessToken)).status, 401)
+  assert.equal((await request('auth/me', accessToken)).status, 200)
+  const token = readRefreshToken(rotated)
+  const response = await logout(token)
+  assert.equal(response.status, 200)
+  assert.match(response.headers.get('set-cookie'), /^refreshToken=; .*Max-Age=0/)
+  assert.deepEqual(await response.json(), { message: 'Đăng xuất thành công.' })
+  assert.equal((await logout(token)).status, 200)
+  assert.equal((await logout()).status, 200)
+  assert.equal((await request('auth/me', accessToken)).status, 401)
   assert.equal((await request('auth/me', renewed.accessToken)).status, 401)
-  assert.equal((await refresh(first.refreshToken)).status, 401)
-  assert.equal((await refresh(second.refreshToken)).status, 200)
-  assert.equal((await request('auth/logout', second.accessToken, 'DELETE')).status, 200)
-  assert.equal((await refresh(second.refreshToken)).status, 401)
+  assert.equal((await refresh(token)).status, 401)
+  const other = await refresh(readRefreshToken(second))
+  assert.equal(other.status, 200)
+  assert.equal((await logout(undefined, (await second.json()).accessToken)).status, 200)
+  assert.equal((await refresh(readRefreshToken(other))).status, 401)
 })
 
 test('Logout from an older tab leaves the newer browser session and cookie intact', async () => {
   const first = await (await login({ email, password, rememberMe: true })).json()
   const latest = await login({ email, password, rememberMe: true })
-  const cookie = latest.headers.get('set-cookie').split(';')[0]
+  const token = readRefreshToken(latest)
   const second = await latest.json()
-  const response = await fetch(`${baseUrl}/api/auth/logout`, {
-    method: 'DELETE',
-    headers: { Authorization: `Bearer ${first.accessToken}`, Cookie: cookie },
-  })
+  const response = await logout(token, first.accessToken)
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('set-cookie'), null)
   assert.equal((await request('auth/me', first.accessToken)).status, 401)
   assert.equal((await request('auth/me', second.accessToken)).status, 200)
-  const renewed = await fetch(`${baseUrl}/api/auth/refresh_token`, {
-    method: 'PUT', headers: { Cookie: cookie },
-  })
-  assert.equal(renewed.status, 200)
+  assert.equal((await refresh(token)).status, 200)
 })
 
 test('An expired Bearer can only use its own browser cookie for logout', async (context) => {
-  const first = await (await login({ email, password })).json()
-  const second = await (await login({ email, password })).json()
+  const first = await login({ email, password })
+  const second = await login({ email, password })
+  const { accessToken } = await first.json()
   const now = Date.now() + 601000
   context.mock.method(Date, 'now', () => now)
-  const logout = token => fetch(`${baseUrl}/api/auth/logout`, {
-    method: 'DELETE',
-    headers: { Authorization: `Bearer ${first.accessToken}`, Cookie: `refreshToken=${token}` },
-  })
-  const otherTab = await logout(second.refreshToken)
-  assert.equal(otherTab.status, 410)
+  assert.equal((await logout(undefined, accessToken)).status, 401)
+  const otherTab = await logout(readRefreshToken(second), accessToken)
+  assert.equal(otherTab.status, 401)
   assert.equal(otherTab.headers.get('set-cookie'), null)
-  assert.equal((await refresh(second.refreshToken)).status, 200)
-  const sameTab = await logout(first.refreshToken)
+  assert.equal((await refresh(readRefreshToken(second))).status, 200)
+  const sameTab = await logout(readRefreshToken(first), accessToken)
   assert.equal(sameTab.status, 200)
   assert.match(sameTab.headers.get('set-cookie'), /Max-Age=0/)
-  assert.equal((await refresh(first.refreshToken)).status, 401)
+  assert.equal((await refresh(readRefreshToken(first))).status, 401)
 })
 
-test('Browser login, refresh and logout use an HttpOnly cookie, even after access expires', async (context) => {
+test('Login and rotation preserve rememberMe and never return the cookie token in JSON', async (context) => {
   let now = Date.now()
   context.mock.method(Date, 'now', () => now)
-  for (const rememberMe of [true, false]) {
+  for (const rememberMe of [true, false, undefined]) {
     const response = await login({ email, password, rememberMe })
-    const cookie = response.headers.get('set-cookie')
-    assert.match(cookie, /^refreshToken=.+; Path=\/api\/auth; HttpOnly; SameSite=Lax/)
-    assert.equal(cookie.includes('Max-Age=604800'), rememberMe)
-    const result = await response.json()
-    assert.equal(result.refreshToken, undefined)
     now += 601000
-    const headers = { Cookie: 'other=test; ' + cookie.split(';')[0] }
-    const renew = () => fetch(`${baseUrl}/api/auth/refresh_token`, { method: 'PUT', headers })
-    const renewed = await renew()
-    assert.equal(renewed.status, 200)
-    const { accessToken } = await renewed.json()
-    const logout = await fetch(`${baseUrl}/api/auth/logout`, { method: 'DELETE', headers })
-    assert.equal(logout.status, 200)
-    assert.match(logout.headers.get('set-cookie'), /^refreshToken=; .*Max-Age=0/)
-    assert.equal((await renew()).status, 401)
-    assert.equal((await request('auth/me', accessToken)).status, 401)
+    const renewed = await refresh(readRefreshToken(response))
+    for (const result of [response, renewed]) {
+      assert.equal(result.status, 200)
+      assert.equal(result.headers.get('set-cookie').includes('Max-Age=604800'), !!rememberMe)
+      assert.deepEqual(Object.keys(await result.json()).sort(), ['accessToken', 'user'])
+    }
+    assert.notEqual(readRefreshToken(response), readRefreshToken(renewed))
+    const signedOut = await logout(readRefreshToken(renewed))
+    assert.equal(signedOut.status, 200)
+    assert.match(signedOut.headers.get('set-cookie'), /^refreshToken=; .*Max-Age=0/)
   }
 })
 
@@ -268,12 +348,14 @@ test('POST /api/auth/login returns a signed token and the frontend user fields f
 
     const result = await response.json()
     const token = jwt.verify(result.accessToken)
-    const refresh = jwt.verify(result.refreshToken, { secret: refreshSecret })
-    assert.throws(() => jwt.verify(result.refreshToken), /invalid signature/)
+    const refreshToken = readRefreshToken(response)
+    const refresh = jwt.verify(refreshToken, { secret: refreshSecret })
+    assert.throws(() => jwt.verify(refreshToken), /invalid signature/)
     assert.throws(() => jwt.verify(result.accessToken, { secret: refreshSecret }), /invalid signature/)
     assert.equal(refresh.type, 'refresh')
     assert.equal(refresh.sub, token.sub)
     assert.equal(refresh.sid, token.sid)
+    assert.equal(sessions.get(token.sid).refreshTokenId, refresh.jti)
     assert.equal(refresh.exp - refresh.iat, 1209600)
     assert.equal(token.sub, '7')
     assert.equal(token.type, 'access')
@@ -284,7 +366,6 @@ test('POST /api/auth/login returns a signed token and the frontend user fields f
     assert.throws(() => jwt.verify(result.accessToken, { clockTimestamp: token.exp }), /jwt expired/)
     assert.deepEqual(result, {
       accessToken: result.accessToken,
-      refreshToken: result.refreshToken,
       user: { accountNo: '7', email, role: [name], exp: token.exp },
     })
   }
@@ -412,7 +493,7 @@ test('Protected routes reject invalid headers and tokens before querying session
   const lookup = context.mock.method(sessionRepository, 'findOne')
   const jwt = app.get(JwtService)
   const claims = { sub: '7', role: ['MENTOR'], sid: randomUUID(), type: 'access' }
-  const valid = jwt.sign(claims)
+  const valid = jwt.sign(claims, { expiresIn: 600 })
   for (const headers of [
     {},
     { Cookie: `accessToken=${valid}` },
@@ -424,14 +505,14 @@ test('Protected routes reject invalid headers and tokens before querying session
   }
   for (const token of [
     'invalid',
-    jwt.sign(claims, { secret: randomBytes(32) }),
-    jwt.sign(claims, { algorithm: 'HS512' }),
-    jwt.sign({ ...claims, type: 'refresh' }),
+    jwt.sign(claims, { secret: randomBytes(32), expiresIn: 600 }),
+    jwt.sign(claims, { algorithm: 'HS512', expiresIn: 600 }),
+    jwt.sign({ ...claims, type: 'refresh' }, { expiresIn: 600 }),
     jwt.sign({ ...claims, type: 'refresh' }, { expiresIn: -1 }),
-    jwt.sign({ ...claims, type: undefined }),
-    jwt.sign({ ...claims, sid: undefined }),
-    jwt.sign({ ...claims, sub: '7abc' }),
-    new JwtService({ secret }).sign(claims),
+    jwt.sign({ ...claims, type: undefined }, { expiresIn: 600 }),
+    jwt.sign({ ...claims, sid: undefined }, { expiresIn: 600 }),
+    jwt.sign({ ...claims, sub: '7abc' }, { expiresIn: 600 }),
+    jwt.sign(claims),
   ]) {
     assert.equal((await request('auth/me', token)).status, 401)
   }

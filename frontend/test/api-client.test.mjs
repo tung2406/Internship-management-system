@@ -50,8 +50,10 @@ function reject(config, status) {
 test('Concurrent 410 responses share one refresh and retry with the new token', async () => {
   let refreshes = 0
   respond = async config => {
-    if (config.url === '/auth/refresh_token') {
-      assert.equal(config.method, 'put')
+    if (config.url === '/auth/refresh-token') {
+      assert.equal(config.method, 'post')
+      assert.equal(config.headers.Authorization, undefined)
+      assert.equal(config.data, undefined)
       assert.equal(config.withCredentials, true)
       refreshes++
       return { data: { accessToken: renewed, user } }
@@ -70,10 +72,33 @@ test('Concurrent 410 responses share one refresh and retry with the new token', 
   assert.deepEqual(auth().user, user)
 })
 
+test(
+  'Refresh waits for another tab to finish rotating the cookie',
+  {
+    skip: !navigator.locks,
+  },
+  async () => {
+    let sent = false
+    let restoring
+    respond = async () => {
+      sent = true
+      return { data: { accessToken: renewed, user } }
+    }
+    await navigator.locks.request('auth-refresh', async () => {
+      restoring = api.restoreSession()
+      await new Promise(resolve => setImmediate(resolve))
+      assert.equal(sent, false)
+    })
+    await restoring
+    assert.equal(sent, true)
+    assert.equal(auth().accessToken, renewed)
+  }
+)
+
 test('A second 410 stops after one retry and an ordinary 403 never triggers refresh', async () => {
   let refreshes = 0
   respond = async config => {
-    if (config.url === '/auth/refresh_token') {
+    if (config.url === '/auth/refresh-token') {
       refreshes++
       return { data: { accessToken: renewed, user } }
     }
@@ -97,9 +122,9 @@ test('Logout during startup refresh prevents a late response from restoring the 
     finish = resolve
   })
   respond = async config => {
-    if (config.url === '/auth/refresh_token') return pending
+    if (config.url === '/auth/refresh-token') return pending
     assert.equal(config.url, '/auth/logout')
-    assert.equal(config.method, 'delete')
+    assert.equal(config.method, 'post')
     assert.equal(config.withCredentials, true)
     return { data: {} }
   }
@@ -128,7 +153,7 @@ test('A stale tab never sends logout or removes another session on 401 or refres
     const calls = []
     respond = async config => {
       calls.push(config.url)
-      if (config.url === '/auth/refresh_token')
+      if (config.url === '/auth/refresh-token')
         return { data: { accessToken: other, user } }
       reject(config, status)
     }
@@ -137,7 +162,7 @@ test('A stale tab never sends logout or removes another session on 401 or refres
       calls,
       status === 401
         ? ['/departments']
-        : ['/departments', '/auth/refresh_token']
+        : ['/departments', '/auth/refresh-token']
     )
     assert.equal(auth().accessToken, '')
     assert.equal(document.cookie, cookie)
@@ -171,6 +196,19 @@ test('Startup clears the session when refresh is denied', async () => {
     assert.equal(auth().accessToken, '')
     assert.equal(auth().user, null)
   }
+})
+
+test('Logout can use the shared cookie without an access token', async () => {
+  auth().reset()
+  respond = async config => {
+    assert.equal(config.url, '/auth/logout')
+    assert.equal(config.method, 'post')
+    assert.equal(config.withCredentials, true)
+    assert.equal(config.headers.Authorization, undefined)
+    assert.equal(config.data, undefined)
+    return { data: {} }
+  }
+  await api.logoutApi()
 })
 
 test('Offline logout clears local credentials before the server responds', async t => {

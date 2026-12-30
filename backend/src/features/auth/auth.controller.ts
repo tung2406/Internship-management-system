@@ -1,7 +1,6 @@
 import {
   Body,
   Controller,
-  Delete,
   Get,
   Header,
   Headers,
@@ -10,18 +9,17 @@ import {
   HttpStatus,
   Ip,
   Post,
-  Put,
   Res,
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common'
 import type { ServerResponse } from 'node:http'
-import type { AuthUser } from './auth-user'
+import type { AuthSession, AuthUser } from './auth-user'
 import { AuthService } from './auth.service'
 import { CurrentUser } from './decorators/current-user.decorator'
 import { LoginDto } from './dto/login.dto'
-import { RefreshTokenDto } from './dto/refresh-token.dto'
 import { JwtAuthGuard, readBearerToken } from './guards/jwt-auth.guard'
+import { OriginGuard } from './guards/origin.guard'
 import { LoginRateLimiter } from './login-rate-limiter'
 
 function refreshCookie(token: string, maxAge?: number) {
@@ -34,6 +32,14 @@ function readRefreshCookie(cookie?: string) {
   return /(?:^|;\s*)refreshToken=([^;]+)/.exec(cookie ?? '')?.[1]
 }
 
+function sendSession(response: ServerResponse, result: AuthSession) {
+  const { accessToken, user, refreshToken, refreshExp, rememberMe } = result
+  const remaining = refreshExp - Math.floor(Date.now() / 1000)
+  const maxAge = rememberMe ? Math.min(7 * 24 * 60 * 60, remaining) : undefined
+  response.setHeader('Set-Cookie', refreshCookie(refreshToken, maxAge))
+  return { accessToken, user }
+}
+
 @Controller('auth')
 export class AuthController {
   constructor(
@@ -42,6 +48,7 @@ export class AuthController {
   ) {}
 
   @Post('login')
+  @UseGuards(OriginGuard)
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
   async login(
@@ -60,37 +67,40 @@ export class AuthController {
 
     const result = await this.auth.login(input)
     this.limiter.resetEmail(input.email)
-    // Web clients choose a session cookie or seven days with the existing remember-me option.
-    if (input.rememberMe === undefined) return result
-    const { refreshToken, ...session } = result
-    const maxAge = input.rememberMe ? 7 * 24 * 60 * 60 : undefined
-    response.setHeader('Set-Cookie', refreshCookie(refreshToken, maxAge))
-    return session
+    return sendSession(response, result)
   }
 
-  @Put('refresh_token')
+  @Post('refresh-token')
+  @UseGuards(OriginGuard)
+  @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
-  refreshToken(@Body() input: RefreshTokenDto, @Headers('cookie') cookie?: string) {
-    const token = input.refreshToken ?? readRefreshCookie(cookie)
+  async refreshToken(
+    @Res({ passthrough: true }) response: ServerResponse,
+    @Headers('cookie') cookie?: string,
+  ) {
+    const token = readRefreshCookie(cookie)
     if (!token) throw new UnauthorizedException('Thiếu Refresh Token.')
-    return this.auth.refreshToken(token)
+    return sendSession(response, await this.auth.refreshToken(token))
   }
 
-  @Delete('logout')
+  @Post('logout')
+  @UseGuards(OriginGuard)
+  @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
   async logout(
-    @Body() input: RefreshTokenDto,
     @Res({ passthrough: true }) response: ServerResponse,
     @Headers('cookie') cookie?: string,
     @Headers('authorization') authorization?: string,
   ) {
     const cookieToken = readRefreshCookie(cookie)
     // A tab's Bearer token identifies its session even if another tab has signed in.
-    const refreshToken = input.refreshToken ?? (authorization ? undefined : cookieToken)
-    const clearCookie = refreshToken !== undefined
-      ? await this.auth.logout(refreshToken, 'refresh', cookieToken)
-      : await this.auth.logout(readBearerToken(authorization), 'access', cookieToken)
-    if (clearCookie) response.setHeader('Set-Cookie', refreshCookie('', 0))
+    if (authorization) {
+      const clearCookie = await this.auth.logout(readBearerToken(authorization), 'access', cookieToken)
+      if (clearCookie) response.setHeader('Set-Cookie', refreshCookie('', 0))
+    } else {
+      response.setHeader('Set-Cookie', refreshCookie('', 0))
+      if (cookieToken) await this.auth.logout(cookieToken, 'refresh')
+    }
     return { message: 'Đăng xuất thành công.' }
   }
 

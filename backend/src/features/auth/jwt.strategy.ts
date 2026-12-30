@@ -13,6 +13,8 @@ interface TokenPayload {
   type: TokenType
   sub: string
   sid: string
+  jti: string
+  rememberMe?: boolean
   exp: number
 }
 
@@ -23,6 +25,7 @@ function isValidPayload(payload: TokenPayload | null, type: TokenType) {
     /^[1-9]\d{0,9}$/.test(payload.sub) &&
     Number(payload.sub) <= 2147483647 &&
     isUUID(payload.sid, '4') &&
+    (type !== 'refresh' || isUUID(payload.jti, '4')) &&
     Number.isSafeInteger(payload.exp)
   )
 }
@@ -63,8 +66,8 @@ export class JwtStrategy {
     return payload
   }
 
-  async getSessionAccount(payload: TokenPayload) {
-    const session = await this.sessions.findOne({
+  async getSessionAccount(payload: TokenPayload, sessions = this.sessions) {
+    const session = await sessions.findOne({
       where: { id: payload.sid, accountId: Number(payload.sub) },
       select: {
         id: true,
