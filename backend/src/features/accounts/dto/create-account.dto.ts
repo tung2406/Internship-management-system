@@ -1,3 +1,4 @@
+// Dùng lại các trường đăng ký chung và chỉ cho phép chọn ba vai trò được hỗ trợ.
 import { IsIn } from 'class-validator'
 import { RegisterDto } from '../../auth/dto/register.dto'
 

@@ -1,3 +1,4 @@
+// Kiểm thử HTTP POST /api/accounts: xác thực, phân quyền và validation.
 const assert = require('node:assert/strict')
 const { afterEach, beforeEach, test } = require('node:test')
 const { Module, UnauthorizedException, ValidationPipe } = require('@nestjs/common')
