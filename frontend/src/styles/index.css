@@ -1,0 +1,126 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import './theme.css';
+
+@custom-variant dark (&:is(.dark *));
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply min-h-svh w-full bg-background font-inter text-foreground antialiased;
+  }
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+::view-transition-group(theme-ripple-ring),
+::view-transition-old(theme-ripple-ring),
+::view-transition-new(theme-ripple-ring) {
+  animation: none;
+  mix-blend-mode: normal;
+  pointer-events: none;
+}
+
+::view-transition-group(theme-ripple-ring) {
+  z-index: 10000;
+}
+
+::view-transition-old(theme-ripple-ring) {
+  display: none;
+}
+
+::view-transition-new(theme-ripple-ring) {
+  transform-origin: center;
+}
+
+.theme-ripple-ring {
+  position: fixed;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  view-transition-name: theme-ripple-ring;
+  will-change: transform, opacity;
+}
+
+@keyframes theme-switch-bounce {
+  0% {
+    transform: scale(0.95);
+  }
+  35% {
+    transform: scale(0.8);
+  }
+  70% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(0.95);
+  }
+}
+
+.animate-theme-bounce {
+  animation: theme-switch-bounce 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes stagger-in {
+  0% {
+    opacity: 0;
+    transform: translate(-10px, 8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+}
+
+.animate-stagger-in {
+  animation: stagger-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--stagger, 0) * 55ms);
+}
+
+html[data-intro-playing='true'] .animate-stagger-in {
+  animation-play-state: paused;
+  opacity: 0;
+}
+
+@keyframes btn-error-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-3px);
+  }
+  40%,
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+.animate-btn-shake {
+  animation: btn-error-shake 280ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-stagger-in,
+  .animate-btn-shake {
+    animation: none;
+  }
+}

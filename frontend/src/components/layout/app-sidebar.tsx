@@ -1,0 +1,623 @@
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { Link, useLocation } from '@tanstack/react-router'
+import {
+  Activity,
+  Award,
+  BarChart3,
+  CalendarDays,
+  CalendarRange,
+  CheckSquare,
+  Clock,
+  DatabaseBackup,
+  FileCheck2,
+  FileSignature,
+  FileText,
+  LayoutDashboard,
+  LogOut,
+  Moon,
+  PlugZap,
+  Settings,
+  ShieldCheck,
+  Sun,
+  UserCheck,
+  Users,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react'
+import { SignOutDialog } from '@/components/sign-out-dialog'
+import { toggleThemeWithRipple } from '@/components/theme-switch'
+import { Label } from '@/components/ui/label'
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarRail,
+  useSidebar,
+} from '@/components/ui/sidebar'
+import { Switch } from '@/components/ui/switch'
+import { useLayout } from '@/context/layout-provider'
+import { useTheme } from '@/context/theme-provider'
+import useDialogState from '@/hooks/use-dialog-state'
+import {
+  getUiEffectsPrefs,
+  setUiEffectsPrefs,
+  type ThemeTransitionMode,
+} from '@/lib/ui-effects'
+import { cn } from '@/lib/utils'
+import {
+  usePreviewRoleStore,
+  type DashboardRole,
+} from '@/stores/preview-role-store'
+
+type SidebarNavItem = {
+  id: string
+  title: string
+  icon: LucideIcon
+  to?: '/admin/accounts'
+  badge?: number
+  group?: string
+}
+
+const ROLE_NAV_ITEMS: Record<DashboardRole, SidebarNavItem[]> = {
+  intern: [
+    { id: 'dashboard', title: 'Dashboard', icon: LayoutDashboard },
+    { id: 'schedule', title: 'Lịch thực tập', icon: CalendarDays },
+    { id: 'tasks', title: 'Nhiệm vụ', icon: CheckSquare },
+    { id: 'reports', title: 'Báo cáo tuần', icon: FileText },
+    { id: 'attendance', title: 'Chấm công & Nghỉ phép', icon: Clock },
+    { id: 'benefits', title: 'Quyền lợi & Hỗ trợ', icon: Wallet },
+    { id: 'contracts', title: 'Hồ sơ & Hợp đồng', icon: FileSignature },
+  ],
+  mentor: [
+    { id: 'dashboard', title: 'Dashboard', icon: LayoutDashboard },
+    { id: 'interns', title: 'Thực tập sinh', icon: Users },
+    { id: 'tasks', title: 'Nhiệm vụ', icon: CheckSquare },
+    { id: 'reports', title: 'Báo cáo tuần', icon: FileText, badge: 5 },
+    { id: 'evaluations', title: 'Đánh giá', icon: Award },
+  ],
+  hr: [
+    {
+      id: 'dashboard',
+      title: 'Dashboard',
+      icon: LayoutDashboard,
+      group: 'Tổng quan',
+    },
+    {
+      id: 'review-profiles',
+      title: 'Xét duyệt hồ sơ',
+      icon: FileCheck2,
+      badge: 4,
+      group: 'Tuyển dụng & Hồ sơ',
+    },
+    {
+      id: 'intern-profiles',
+      title: 'Hồ sơ thực tập sinh',
+      icon: Users,
+      group: 'Tuyển dụng & Hồ sơ',
+    },
+    {
+      id: 'contracts',
+      title: 'Hợp đồng',
+      icon: FileSignature,
+      group: 'Tuyển dụng & Hồ sơ',
+    },
+    {
+      id: 'programs',
+      title: 'Chương trình & Lịch',
+      icon: CalendarRange,
+      group: 'Tổ chức thực tập',
+    },
+    {
+      id: 'mentors',
+      title: 'Mentor & Phân công',
+      icon: UserCheck,
+      group: 'Tổ chức thực tập',
+    },
+    {
+      id: 'attendance',
+      title: 'Chấm công & Nghỉ phép',
+      icon: Clock,
+      group: 'Vận hành & Báo cáo',
+    },
+    {
+      id: 'allowances',
+      title: 'Phụ cấp & Hỗ trợ',
+      icon: Wallet,
+      group: 'Vận hành & Báo cáo',
+    },
+    {
+      id: 'analytics',
+      title: 'Đánh giá & Thống kê',
+      icon: BarChart3,
+      group: 'Vận hành & Báo cáo',
+    },
+  ],
+  admin: [
+    {
+      id: 'dashboard',
+      title: 'Dashboard',
+      icon: LayoutDashboard,
+      group: 'Tổng quan',
+    },
+    {
+      id: 'accounts',
+      title: 'Tài khoản người dùng',
+      to: '/admin/accounts',
+      icon: Users,
+      group: 'Quản trị hệ thống',
+    },
+    {
+      id: 'roles',
+      title: 'Phân quyền',
+      icon: ShieldCheck,
+      group: 'Quản trị hệ thống',
+    },
+    {
+      id: 'integrations',
+      title: 'Tích hợp hệ thống',
+      icon: PlugZap,
+      group: 'Tích hợp & Bảo mật',
+    },
+    {
+      id: 'backup',
+      title: 'Sao lưu dữ liệu',
+      icon: DatabaseBackup,
+      group: 'Tích hợp & Bảo mật',
+    },
+    {
+      id: 'audit-logs',
+      title: 'Nhật ký hoạt động',
+      icon: Activity,
+      group: 'Tích hợp & Bảo mật',
+    },
+  ],
+}
+
+const COLLAPSED_ICON_ZOOM_CLASS =
+  'transition-transform duration-200 group-data-[collapsible=icon]:group-hover/menu-button:scale-120'
+
+const MENU_BUTTON_HEIGHT_CLASS =
+  'h-11 group-data-[collapsible=icon]:size-11! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0!'
+
+export function AppSidebar() {
+  const { collapsible, variant } = useLayout()
+  const { state: sidebarState } = useSidebar()
+  const { resolvedTheme, setTheme } = useTheme()
+  const isDark = resolvedTheme === 'dark'
+  const [signOutOpen, setSignOutOpen] = useDialogState()
+  const [effectsPrefs, setEffectsPrefs] = useState(() => getUiEffectsPrefs())
+  const pathname = useLocation({ select: location => location.pathname })
+  const storeRole = usePreviewRoleStore(s => s.role)
+  const role: DashboardRole = pathname.startsWith('/admin/')
+    ? 'admin'
+    : storeRole
+  const navItems = ROLE_NAV_ITEMS[role]
+
+  const updateEffects = (patch: Partial<typeof effectsPrefs>) => {
+    setEffectsPrefs(setUiEffectsPrefs(patch))
+  }
+
+  const [activeState, setActiveState] = useState<{
+    role: DashboardRole
+    index: number
+  }>(() => {
+    const idx = ROLE_NAV_ITEMS[role].findIndex(item => item.to === pathname)
+    return { role, index: idx >= 0 ? idx : 0 }
+  })
+
+  const activeIndex = activeState.role === role ? activeState.index : 0
+  const setActiveIndex = (index: number) => setActiveState({ role, index })
+
+  const menuRef = useRef<HTMLUListElement | null>(null)
+  const itemRefs = useRef<(HTMLLIElement | null)[]>([])
+  const pillRef = useRef<HTMLDivElement | null>(null)
+  const prevIndexRef = useRef<number | null>(null)
+  const prevRoleRef = useRef<DashboardRole>(role)
+
+  useEffect(() => {
+    const pill = pillRef.current
+    const menu = menuRef.current
+    if (!pill || !menu) return
+
+    if (prevRoleRef.current !== role) {
+      prevRoleRef.current = role
+      prevIndexRef.current = null
+    }
+
+    const toEl = itemRefs.current[activeIndex]
+    if (!toEl) return
+
+    const toTop = toEl.offsetTop
+    const itemH = toEl.offsetHeight
+    const prevIndex = prevIndexRef.current
+    prevIndexRef.current = activeIndex
+
+    const prefersReducedMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)'
+    ).matches
+
+    // First render or reduced motion: snap directly without animating
+    if (
+      prevIndex === null ||
+      prevIndex === activeIndex ||
+      prefersReducedMotion ||
+      !itemRefs.current[prevIndex]
+    ) {
+      pill.style.top = `${toTop}px`
+      pill.style.height = `${itemH}px`
+      return
+    }
+
+    const fromEl = itemRefs.current[prevIndex]!
+    const fromTop = fromEl.offsetTop
+    const distance = Math.abs(toTop - fromTop)
+    const steps = Math.abs(activeIndex - prevIndex)
+    const goingDown = activeIndex > prevIndex
+
+    // Stretch peaks at 1.7x (gently scales for long jumps), clamped to travel span
+    const stretchFactor = 1.7 + Math.min(0.6, Math.max(0, steps - 1) * 0.08)
+    const stretchH = Math.min(distance + itemH, itemH * stretchFactor)
+
+    // Distance-aware duration keeps perceived velocity consistent for short & long jumps
+    const duration = Math.min(680, Math.max(320, 240 + distance * 0.65))
+
+    // Both edges start together, peak in stretch mid-flight, and arrive at the exact same instant
+    // (trailing edge naturally travels faster in the second half to catch up without stuttering)
+    const keyframes: Keyframe[] = goingDown
+      ? [
+          {
+            top: `${fromTop}px`,
+            height: `${itemH}px`,
+            offset: 0,
+            easing: 'cubic-bezier(0.4, 0, 0.6, 1)',
+          },
+          {
+            top: `${fromTop + distance * 0.25}px`,
+            height: `${stretchH}px`,
+            offset: 0.38,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          },
+          { top: `${toTop}px`, height: `${itemH}px`, offset: 1 },
+        ]
+      : [
+          {
+            top: `${fromTop}px`,
+            height: `${itemH}px`,
+            offset: 0,
+            easing: 'cubic-bezier(0.4, 0, 0.6, 1)',
+          },
+          {
+            top: `${fromTop + itemH - distance * 0.25 - stretchH}px`,
+            height: `${stretchH}px`,
+            offset: 0.38,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          },
+          { top: `${toTop}px`, height: `${itemH}px`, offset: 1 },
+        ]
+
+    const animation = pill.animate(keyframes, {
+      duration,
+      fill: 'forwards',
+    })
+
+    animation.onfinish = () => {
+      pill.style.top = `${toTop}px`
+      pill.style.height = `${itemH}px`
+      animation.cancel()
+    }
+
+    return () => {
+      animation.cancel()
+    }
+  }, [activeIndex, role])
+
+  // Re-align active pill immediately when sidebar collapses/expands or menu geometry changes
+  const prevSidebarStateRef = useRef(sidebarState)
+  useEffect(() => {
+    const pill = pillRef.current
+    const menu = menuRef.current
+    if (!pill || !menu) return
+
+    const syncPill = () => {
+      const toEl = itemRefs.current[activeIndex]
+      if (!toEl) return
+      pill.style.top = `${toEl.offsetTop}px`
+      pill.style.height = `${toEl.offsetHeight}px`
+    }
+
+    let rafId = 0
+    if (prevSidebarStateRef.current !== sidebarState) {
+      prevSidebarStateRef.current = sidebarState
+      syncPill()
+      rafId = window.requestAnimationFrame(syncPill)
+    }
+
+    const observer = new ResizeObserver(syncPill)
+    observer.observe(menu)
+    const activeEl = itemRefs.current[activeIndex]
+    if (activeEl) observer.observe(activeEl)
+
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId)
+      observer.disconnect()
+    }
+  }, [sidebarState, activeIndex, role])
+
+  return (
+    <Sidebar
+      collapsible={collapsible}
+      variant={variant}
+      style={{ '--sidebar-width-icon': '3.75rem' } as React.CSSProperties}
+    >
+      <SidebarHeader className='h-16 shrink-0 justify-center py-0'>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              size='lg'
+              asChild
+              className='hover:bg-transparent active:bg-transparent group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:size-11! group-data-[collapsible=icon]:justify-center'
+            >
+              <Link
+                to='/'
+                data-brand-logo
+                className='flex h-8 items-center justify-center'
+              >
+                {/* Full horizontal logo when expanded */}
+                <img
+                  src='/images/Simp_Edunera_Logo_256.svg'
+                  alt='Edunera'
+                  className='h-8 w-auto object-contain group-data-[collapsible=icon]:hidden dark:hidden'
+                />
+                <img
+                  src='/images/Simp_Edunera_Logo_256_White.svg'
+                  alt='Edunera'
+                  className='hidden h-8 w-auto object-contain group-data-[collapsible=icon]:hidden dark:block dark:group-data-[collapsible=icon]:hidden'
+                />
+                {/* Compact icon mark when collapsed */}
+                <img
+                  src='/images/Sub_Edunera_Logo_32.svg'
+                  alt='Edunera'
+                  className='hidden size-8 object-contain transition-transform duration-200 group-data-[collapsible=icon]:block group-data-[collapsible=icon]:hover:scale-110 dark:hidden dark:group-data-[collapsible=icon]:hidden'
+                />
+                <img
+                  src='/images/Sub_Edunera_Logo_32_White.svg'
+                  alt='Edunera'
+                  className='hidden size-8 object-contain transition-transform duration-200 group-data-[collapsible=icon]:hover:scale-110 dark:group-data-[collapsible=icon]:block'
+                />
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarHeader>
+
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarMenu ref={menuRef} className='relative'>
+            {/* Elastic sliding active indicator pill */}
+            <div
+              ref={pillRef}
+              aria-hidden='true'
+              className='pointer-events-none absolute inset-x-0 top-0 z-0 rounded-md bg-brand/15 dark:bg-brand/20'
+            />
+
+            {navItems.map((item, idx) => {
+              const Icon = item.icon
+              const isActive = idx === activeIndex
+              const prevGroup = idx > 0 ? navItems[idx - 1].group : undefined
+              const showGroupLabel = item.group && item.group !== prevGroup
+
+              const content = (
+                <>
+                  <Icon className={COLLAPSED_ICON_ZOOM_CLASS} />
+                  <span className='flex-1 truncate group-data-[collapsible=icon]:hidden'>
+                    {item.title}
+                  </span>
+                  {item.badge !== undefined && (
+                    <span className='ms-auto inline-flex min-w-5 items-center justify-center rounded-full bg-brand/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-brand-strong group-data-[collapsible=icon]:hidden'>
+                      {item.badge}
+                    </span>
+                  )}
+                </>
+              )
+
+              return (
+                <Fragment key={`${role}-${item.id}`}>
+                  {showGroupLabel && (
+                    <li
+                      aria-hidden='true'
+                      className={cn(
+                        'px-2 pb-1 text-[11px] font-medium text-muted-foreground group-data-[collapsible=icon]:hidden',
+                        idx > 0 ? 'pt-3' : 'pt-1'
+                      )}
+                    >
+                      {item.group}
+                    </li>
+                  )}
+                  <SidebarMenuItem
+                    ref={el => {
+                      itemRefs.current[idx] = el
+                    }}
+                    className='animate-stagger-in relative z-10'
+                    style={{ '--stagger': idx + 1 } as React.CSSProperties}
+                  >
+                    <SidebarMenuButton
+                      asChild={Boolean(item.to)}
+                      isActive={isActive}
+                      tooltip={item.title}
+                      onClick={!item.to ? () => setActiveIndex(idx) : undefined}
+                      className={cn(
+                        MENU_BUTTON_HEIGHT_CLASS,
+                        'transition-colors data-[active=true]:bg-transparent data-[active=true]:hover:bg-transparent',
+                        isActive &&
+                          'font-medium text-brand-strong data-[active=true]:text-brand-strong'
+                      )}
+                    >
+                      {item.to ? (
+                        <Link to={item.to} onClick={() => setActiveIndex(idx)}>
+                          {content}
+                        </Link>
+                      ) : (
+                        content
+                      )}
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                </Fragment>
+              )
+            })}
+          </SidebarMenu>
+        </SidebarGroup>
+      </SidebarContent>
+
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem
+            className='animate-stagger-in'
+            style={{ '--stagger': navItems.length + 1 } as React.CSSProperties}
+          >
+            <Popover>
+              <PopoverTrigger asChild>
+                <SidebarMenuButton
+                  tooltip='Cài đặt'
+                  className={MENU_BUTTON_HEIGHT_CLASS}
+                >
+                  <Settings className={COLLAPSED_ICON_ZOOM_CLASS} />
+                  <span className='group-data-[collapsible=icon]:hidden'>
+                    Cài đặt
+                  </span>
+                </SidebarMenuButton>
+              </PopoverTrigger>
+              <PopoverContent
+                side='right'
+                align='end'
+                className='w-64 space-y-4 p-4'
+              >
+                <p className='text-sm font-semibold'>Cài đặt hiệu ứng</p>
+
+                <div className='flex items-center justify-between gap-3'>
+                  <Label
+                    htmlFor='splash-enabled'
+                    className='text-xs font-medium'
+                  >
+                    Hiệu ứng tải trang
+                  </Label>
+                  <Switch
+                    id='splash-enabled'
+                    checked={effectsPrefs.splashEnabled}
+                    onCheckedChange={checked =>
+                      updateEffects({ splashEnabled: checked })
+                    }
+                  />
+                </div>
+
+                <div className='space-y-1.5'>
+                  <Label
+                    htmlFor='theme-transition-mode'
+                    className='text-xs font-medium'
+                  >
+                    Hiệu ứng đổi giao diện
+                  </Label>
+                  <Select
+                    value={effectsPrefs.themeTransitionMode}
+                    onValueChange={val =>
+                      updateEffects({
+                        themeTransitionMode: val as ThemeTransitionMode,
+                      })
+                    }
+                  >
+                    <SelectTrigger
+                      id='theme-transition-mode'
+                      className='h-8 w-full text-xs'
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value='splash' className='text-xs'>
+                        Loang
+                      </SelectItem>
+                      <SelectItem value='fade' className='text-xs'>
+                        Fade
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </PopoverContent>
+            </Popover>
+          </SidebarMenuItem>
+
+          <SidebarMenuItem
+            className='animate-stagger-in relative'
+            style={
+              { '--stagger': navItems.length + 2 } as React.CSSProperties
+            }
+          >
+            <SidebarMenuButton
+              tooltip={isDark ? 'Chế độ sáng' : 'Chế độ tối'}
+              onClick={event => toggleThemeWithRipple(event, isDark, setTheme)}
+              className={cn(
+                MENU_BUTTON_HEIGHT_CLASS,
+                'pe-12 group-data-[collapsible=icon]:pe-0!'
+              )}
+            >
+              {isDark ? (
+                <Sun className={COLLAPSED_ICON_ZOOM_CLASS} />
+              ) : (
+                <Moon className={COLLAPSED_ICON_ZOOM_CLASS} />
+              )}
+              <span className='group-data-[collapsible=icon]:hidden'>
+                {isDark ? 'Chế độ sáng' : 'Chế độ tối'}
+              </span>
+            </SidebarMenuButton>
+            <Switch
+              checked={isDark}
+              onClick={event => {
+                event.preventDefault()
+                toggleThemeWithRipple(event, isDark, setTheme)
+              }}
+              aria-label='Bật/tắt chế độ tối'
+              className='absolute inset-e-2 top-1/2 -translate-y-1/2 group-data-[collapsible=icon]:hidden'
+            />
+          </SidebarMenuItem>
+          <SidebarMenuItem
+            className='animate-stagger-in'
+            style={
+              { '--stagger': navItems.length + 3 } as React.CSSProperties
+            }
+          >
+            <SidebarMenuButton
+              tooltip='Đăng xuất'
+              onClick={() => setSignOutOpen(true)}
+              className={cn(
+                MENU_BUTTON_HEIGHT_CLASS,
+                'text-destructive hover:bg-destructive/10 hover:text-destructive'
+              )}
+            >
+              <LogOut className={COLLAPSED_ICON_ZOOM_CLASS} />
+              <span className='group-data-[collapsible=icon]:hidden'>
+                Đăng xuất
+              </span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
+      <SidebarRail />
+      <SignOutDialog open={!!signOutOpen} onOpenChange={setSignOutOpen} />
+    </Sidebar>
+  )
+}
