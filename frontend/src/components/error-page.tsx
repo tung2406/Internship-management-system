@@ -18,29 +18,26 @@ const ERROR_PRESETS: Record<
   { title: string; description: string }
 > = {
   401: {
-    title: 'Unauthorized Access',
+    title: 'Chưa xác thực truy cập',
     description:
-      'Please log in with the appropriate credentials to access this resource.',
+      'Vui lòng đăng nhập với tài khoản hợp lệ để truy cập tài nguyên này.',
   },
   403: {
-    title: 'Access Forbidden',
-    description:
-      "You don't have necessary permission to view this resource.",
+    title: 'Không có quyền truy cập',
+    description: 'Bạn không có quyền cần thiết để xem tài nguyên này.',
   },
   404: {
-    title: 'Oops! Page Not Found!',
-    description:
-      'It seems like the page you are looking for does not exist or might have been removed.',
+    title: 'Không tìm thấy trang',
+    description: 'Trang bạn đang tìm kiếm không tồn tại hoặc đã bị di chuyển.',
   },
   500: {
-    title: 'Oops! Something went wrong',
-    description:
-      'We apologize for the inconvenience. Please try again later.',
+    title: 'Đã xảy ra lỗi hệ thống',
+    description: 'Xin lỗi vì sự bất tiện này. Vui lòng thử lại sau.',
   },
   503: {
-    title: 'Website is under maintenance!',
+    title: 'Hệ thống đang bảo trì',
     description:
-      "The site is not available at the moment. We'll be back online shortly.",
+      'Trang web tạm thời không khả dụng. Chúng tôi sẽ sớm hoạt động trở lại.',
   },
 }
 
@@ -65,9 +62,9 @@ export function ErrorPage({
       ? ERROR_PRESETS[code as ErrorCode]
       : undefined
 
-  const resolvedTitle = title ?? preset?.title ?? 'Something went wrong'
+  const resolvedTitle = title ?? preset?.title ?? 'Đã xảy ra lỗi'
   const resolvedDescription =
-    description ?? preset?.description ?? 'Please try again later.'
+    description ?? preset?.description ?? 'Vui lòng thử lại sau.'
 
   return (
     <div className={cn(!minimal && 'h-svh', className)} {...props}>
@@ -84,10 +81,10 @@ export function ErrorPage({
             {action ?? (
               <>
                 <Button variant='outline' onClick={() => history.go(-1)}>
-                  Go Back
+                  Quay lại
                 </Button>
                 <Button onClick={() => navigate({ to: '/' })}>
-                  Back to Home
+                  Về trang chủ
                 </Button>
               </>
             )}
@@ -122,7 +119,7 @@ export function MaintenanceError(props: Omit<ErrorPageProps, 'code'>) {
   return (
     <ErrorPage
       code={503}
-      action={<Button variant='outline'>Learn more</Button>}
+      action={<Button variant='outline'>Tìm hiểu thêm</Button>}
       {...props}
     />
   )
