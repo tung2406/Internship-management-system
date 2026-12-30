@@ -29,10 +29,10 @@ export interface RegisterPayload {
   email: string
   password: string
   fullName: string
-  phoneNumber?: string
-  dateOfBirth?: string
-  gender?: 'NAM' | 'NU' | 'KHAC'
-  identityNumber?: string
+  phoneNumber: string
+  dateOfBirth: string
+  gender: 'NAM' | 'NU' | 'KHAC'
+  identityNumber: string
 }
 
 export async function registerApi(payload: RegisterPayload) {

@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { AxiosError } from 'axios'
 import { AlertCircle, ArrowLeft, ArrowRight } from 'lucide-react'
+import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { PasswordInput } from '@/components/password-input'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -22,6 +22,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { registerApi } from '@/lib/api-client'
 import { getServerErrorMessage } from '@/lib/handle-server-error'
 import { cn } from '@/lib/utils'
+import { NEW_PASSWORD_MIN, todayInVietnam } from '../../validation'
 import { signUpSchema, type SignUpFormValues } from '../data/schema'
 
 interface UserAuthFormProps {
@@ -71,10 +72,10 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
         email: values.email,
         password: values.password,
         fullName: values.hoTen,
-        phoneNumber: values.soDienThoai || undefined,
-        dateOfBirth: values.ngaySinh || undefined,
+        phoneNumber: values.soDienThoai,
+        dateOfBirth: values.ngaySinh,
         gender: values.gioiTinh,
-        identityNumber: values.soCanCuoc || undefined,
+        identityNumber: values.soCanCuoc,
       }),
     onSuccess: () => {
       toast.success('Đăng ký thành công. Vui lòng đăng nhập.')
@@ -131,9 +132,7 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
               aria-hidden='true'
               className={cn(
                 'pointer-events-none absolute top-0 z-10 size-8 rounded-full bg-brand-strong shadow-xs transition-transform duration-300 ease-out',
-                step === 1
-                  ? 'translate-x-0'
-                  : 'translate-x-[calc(11rem-2rem)]'
+                step === 1 ? 'translate-x-0' : 'translate-x-[calc(11rem-2rem)]'
               )}
             />
 
@@ -173,7 +172,7 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
             <p
               key={`step-label-${step}`}
               className={cn(
-                'text-xs font-medium text-brand-strong animate-in fade-in-0 duration-300',
+                'animate-in text-xs font-medium text-brand-strong duration-300 fade-in-0',
                 direction === 'forward'
                   ? 'slide-in-from-right-2'
                   : 'slide-in-from-left-2'
@@ -196,7 +195,7 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
         <div
           key={step}
           className={cn(
-            'grid gap-4 animate-in fade-in-0 duration-300',
+            'grid animate-in gap-4 duration-300 fade-in-0',
             direction === 'forward'
               ? 'slide-in-from-right-4'
               : 'slide-in-from-left-4'
@@ -213,6 +212,7 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
                     <FormControl>
                       <Input
                         type='email'
+                        required
                         autoComplete='email'
                         placeholder='ten@congty.vn'
                         disabled={isPending}
@@ -232,8 +232,9 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
                     <FormLabel>Mật khẩu</FormLabel>
                     <FormControl>
                       <PasswordInput
+                        required
                         autoComplete='new-password'
-                        placeholder='••••••••'
+                        placeholder={`Ít nhất ${NEW_PASSWORD_MIN} ký tự`}
                         disabled={isPending}
                         {...field}
                       />
@@ -251,6 +252,7 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
                     <FormLabel>Xác nhận mật khẩu</FormLabel>
                     <FormControl>
                       <PasswordInput
+                        required
                         autoComplete='new-password'
                         placeholder='••••••••'
                         disabled={isPending}
@@ -282,6 +284,7 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
                     <FormControl>
                       <Input
                         type='text'
+                        required
                         autoComplete='name'
                         placeholder='Nguyễn Văn A'
                         disabled={isPending}
@@ -303,6 +306,7 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
                       <FormControl>
                         <Input
                           type='tel'
+                          required
                           autoComplete='tel'
                           placeholder='09xxxxxxxx'
                           disabled={isPending}
@@ -321,7 +325,14 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
                     <FormItem>
                       <FormLabel>Ngày sinh</FormLabel>
                       <FormControl>
-                        <Input type='date' disabled={isPending} {...field} />
+                        <Input
+                          type='date'
+                          required
+                          min='1000-01-01'
+                          max={todayInVietnam()}
+                          disabled={isPending}
+                          {...field}
+                        />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -337,6 +348,7 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
                     <FormLabel>Giới tính</FormLabel>
                     <FormControl>
                       <RadioGroup
+                        required
                         onValueChange={field.onChange}
                         value={field.value ?? ''}
                         disabled={isPending}
@@ -349,7 +361,7 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
                         ].map(option => (
                           <FormItem
                             key={option.value}
-                            className='flex items-center space-y-0 gap-2'
+                            className='flex items-center gap-2 space-y-0'
                           >
                             <FormControl>
                               <RadioGroupItem value={option.value} />
@@ -375,6 +387,7 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
                     <FormControl>
                       <Input
                         type='text'
+                        required
                         autoComplete='off'
                         placeholder='12 số căn cước'
                         disabled={isPending}

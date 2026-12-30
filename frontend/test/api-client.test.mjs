@@ -77,8 +77,12 @@ function reject(config, status) {
 test('Registration posts to the public endpoint without changing the session', async () => {
   const payload = {
     email: 'intern@example.test',
-    password: 'test-password',
+    password: 'test-password-for-registration',
     fullName: 'Nguyễn Văn An',
+    phoneNumber: '0901234567',
+    dateOfBirth: '2004-02-29',
+    gender: 'NU',
+    identityNumber: '012345678901',
   }
   const result = { message: 'Đăng ký thành công.' }
   respond = async config => {
@@ -102,7 +106,7 @@ test('Password recovery posts only the expected fields without a Bearer token', 
   }
   const email = 'intern@example.test'
   const token = 'a'.repeat(64)
-  const newPassword = 'new-password'
+  const newPassword = 'new-password-example'
   await api.forgotPasswordApi({ email })
   await api.resetPasswordApi({ token, newPassword })
   assert.deepEqual(requests, [
