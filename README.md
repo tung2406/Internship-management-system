@@ -94,6 +94,17 @@ Lệnh này ghi nhận các migration đã chạy trong bảng `migrations`. Fil
 
 Migration `RequireStudentCode` bổ sung ràng buộc mã sinh viên có ký tự ngoài khoảng trắng, theo ca `CK-27` trong file kiểm tra được cung cấp.
 
+Migration `SeedDefaultRoles` tạo 4 vai trò trong bảng `vai_tro` với ID tự tăng.
+
+| Mã vai trò | Tên hiển thị |
+|---|---|
+| `QUAN_TRI` | Quản trị viên |
+| `HR` | Nhân sự |
+| `MENTOR` | Người hướng dẫn |
+| `THUC_TAP_SINH` | Thực tập sinh |
+
+Chạy `npm run migration:run -w backend` để áp dụng các migration còn thiếu, bao gồm migration tạo vai trò. Khi hoàn tác migration tạo vai trò, cần xử lý các tài khoản hoặc liên kết quyền đang tham chiếu đến vai trò trước.
+
 Đặt entity trong thư mục tính năng, đặt tên theo mẫu `*.entity.ts`. Đăng ký entity trong module của tính năng bằng `TypeOrmModule.forFeature([Entity])` để sử dụng repository qua `@InjectRepository(Entity)`.
 
 Schema được quản lý bằng migration với `synchronize: false`. Sau khi thêm hoặc sửa entity, tạo migration từ thư mục gốc khi MySQL đang chạy.
