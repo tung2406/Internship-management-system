@@ -6,6 +6,7 @@ const { ConfigService } = require('@nestjs/config')
 const { NestFactory } = require('@nestjs/core')
 const { JwtModule, JwtService } = require('@nestjs/jwt')
 const { getRepositoryToken } = require('@nestjs/typeorm')
+const { QueryFailedError } = require('typeorm')
 const { AccountsService } = require('../dist/features/accounts/accounts.service.js')
 const { JwtStrategy } = require('../dist/features/auth/index.js')
 const { AuthController } = require('../dist/features/auth/auth.controller.js')
@@ -21,10 +22,26 @@ const email = 'mentor@example.test'
 const password = 'test-password'
 const origin = 'http://localhost:5173'
 const account = { id: 7, email, status: 'HOAT_DONG', role: { name: 'MENTOR' } }
+const internRole = { id: 12, name: 'THUC_TAP_SINH' }
+const registration = { email: 'intern@example.test', password, fullName: 'Nguyễn Văn An' }
 let currentAccount
-const accounts = {
-  findForLogin: async value => value === email ? currentAccount : null,
+const accountRepository = {
+  findOneBy: async ({ email }) => email === currentAccount?.email ? currentAccount : null,
+  findOne: async ({ where }) => {
+    if (where.id) return where.id === currentAccount?.id ? currentAccount : null
+    return accountRepository.findOneBy(where)
+  },
+  save: async input => {
+    const role = input.roleId === internRole.id ? internRole : null
+    currentAccount = { ...input, id: 8, status: 'HOAT_DONG', role }
+    return currentAccount
+  },
 }
+const accounts = new AccountsService(
+  accountRepository,
+  { findOneBy: async ({ name }) => name === internRole.name ? internRole : null },
+  { get: () => undefined },
+)
 const sessions = new Map()
 const sessionRepository = {
   manager: {
@@ -107,6 +124,14 @@ beforeEach(async () => {
 afterEach(async () => {
   await app?.close()
 })
+
+function register(body) {
+  return fetch(`${baseUrl}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
 
 function login(body) {
   return fetch(`${baseUrl}/api/auth/login`, {
@@ -334,6 +359,65 @@ test('Login and rotation preserve rememberMe and never return the cookie token i
     assert.equal(signedOut.status, 200)
     assert.match(signedOut.headers.get('set-cookie'), /^refreshToken=; .*Max-Age=0/)
   }
+})
+
+test('POST /api/auth/register creates an intern who can sign in without exposing credentials', async () => {
+  const profile = {
+    phoneNumber: '0901234567', dateOfBirth: '2004-02-29', gender: 'NU', identityNumber: '012345678901',
+  }
+  const response = await register({
+    ...registration, ...profile, email: ` ${registration.email} `, fullName: ` ${registration.fullName} `,
+  })
+  assert.equal(response.status, 201)
+  assert.deepEqual(await response.json(), { message: 'Đăng ký thành công.' })
+  assert.equal(response.headers.get('set-cookie'), null)
+  assert.equal(sessions.size, 0)
+  assert.equal(currentAccount.fullName, registration.fullName)
+  assert.equal(currentAccount.roleId, internRole.id)
+  assert.equal(currentAccount.password, undefined)
+  assert.notEqual(currentAccount.passwordHash, password)
+  for (const [key, value] of Object.entries(profile)) assert.equal(currentAccount[key], value)
+
+  const signedIn = await login({ email: registration.email, password })
+  assert.equal(signedIn.status, 200)
+  assert.deepEqual((await signedIn.json()).user.role, ['THUC_TAP_SINH'])
+})
+
+test('Registration rejects invalid fields and client-supplied privileges before creating an account', async context => {
+  const create = context.mock.method(accounts, 'create')
+  for (const changes of [
+    { email: 'invalid' }, { password: 'short' }, { password: 'á'.repeat(37) },
+    { email: `${'a\uFE0F'.repeat(15)}@${'a'.repeat(55)}.${'b'.repeat(55)}.example.test` },
+    { fullName: undefined }, { fullName: '   ' }, { fullName: 'a'.repeat(151) },
+    { fullName: 'a\uFE0F'.repeat(76) },
+    { phoneNumber: '090A234567' }, { gender: 'INVALID' }, { identityNumber: '123' },
+    { dateOfBirth: '2003-02-29' }, { dateOfBirth: '9999-01-01' },
+    { role: 'QUAN_TRI' }, { roleId: 1 }, { status: 'HOAT_DONG' }, { rememberMe: true },
+  ]) {
+    assert.equal((await register({ ...registration, ...changes })).status, 400)
+  }
+  assert.equal(create.mock.callCount(), 0)
+})
+
+test('Registration rejects an existing email and a concurrent unique key violation', async context => {
+  const create = context.mock.method(accounts, 'create')
+  const duplicate = await register({ ...registration, email: ` ${email} ` })
+  assert.equal(duplicate.status, 409)
+  assert.equal(create.mock.callCount(), 0)
+
+  context.mock.method(accountRepository, 'save', async () => {
+    throw new QueryFailedError('INSERT', [], Object.assign(new Error('duplicate'), { code: 'ER_DUP_ENTRY' }))
+  })
+  const conflict = await register(registration)
+  assert.equal(conflict.status, 409)
+  assert.equal((await conflict.json()).message, 'Email hoặc số căn cước đã được sử dụng.')
+})
+
+test('Registration cannot fall back to another role if the intern role is missing', async context => {
+  context.mock.method(accounts, 'findRoleByName', async () => null)
+  const create = context.mock.method(accounts, 'create')
+  assert.equal((await register(registration)).status, 503)
+  assert.equal(create.mock.callCount(), 0)
 })
 
 test('POST /api/auth/login returns a signed token and the frontend user fields for each role', async (context) => {

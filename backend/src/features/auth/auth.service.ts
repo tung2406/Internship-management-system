@@ -1,13 +1,22 @@
-import { GoneException, HttpStatus, Injectable, UnauthorizedException } from '@nestjs/common'
+import {
+  BadRequestException,
+  ConflictException,
+  GoneException,
+  HttpStatus,
+  Injectable,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common'
 import { JwtService } from '@nestjs/jwt'
 import { InjectRepository } from '@nestjs/typeorm'
 import { randomUUID } from 'node:crypto'
-import { IsNull, Repository } from 'typeorm'
+import { IsNull, QueryFailedError, Repository } from 'typeorm'
 import { hashPassword, verifyPassword } from '../../shared/password'
 import { AccountsService } from '../accounts/accounts.service'
 import type { Account } from '../accounts/entities/account.entity'
 import { type AuthSession, getActiveRole } from './auth-user'
 import { LoginDto, loginEmailKey } from './dto/login.dto'
+import { RegisterDto } from './dto/register.dto'
 import { LoginSession } from './entities/login-session.entity'
 import { JwtConfig } from './jwt.config'
 import { JwtStrategy } from './jwt.strategy'
@@ -24,6 +33,31 @@ export class AuthService {
     private readonly strategy: JwtStrategy,
     @InjectRepository(LoginSession) private readonly sessions: Repository<LoginSession>,
   ) {}
+
+  async register(input: RegisterDto) {
+    if (input.dateOfBirth && new Date(`${input.dateOfBirth}T00:00:00`) > new Date()) {
+      throw new BadRequestException('Ngày sinh không được sau hôm nay.')
+    }
+    if (await this.accounts.findByEmail(input.email)) {
+      throw new ConflictException('Email đã được sử dụng.')
+    }
+
+    const role = await this.accounts.findRoleByName('THUC_TAP_SINH')
+    if (!role) {
+      throw new ServiceUnavailableException('Tạm thời chưa thể đăng ký tài khoản.')
+    }
+
+    try {
+      await this.accounts.create({ ...input, roleId: role.id })
+    } catch (error) {
+      // Unique indexes also handle concurrent registrations with the same email.
+      if (error instanceof QueryFailedError && error.driverError?.code === 'ER_DUP_ENTRY') {
+        throw new ConflictException('Email hoặc số căn cước đã được sử dụng.')
+      }
+      throw error
+    }
+    return { message: 'Đăng ký thành công.' }
+  }
 
   async login({ email, password, rememberMe }: LoginDto) {
     const candidate = await this.accounts.findForLogin(email)

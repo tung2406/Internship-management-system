@@ -87,6 +87,7 @@ npm run dev:frontend
 | Địa chỉ mặc định | Kết quả |
 |---|---|
 | [Frontend](http://localhost:5173) | Giao diện React |
+| `POST /api/auth/register` | Đăng ký tài khoản thực tập sinh. |
 | `POST /api/auth/login` | Đăng nhập bằng `email`, `password` và tùy chọn `rememberMe`. |
 | `POST /api/auth/refresh-token` | Cấp Access Token mới, trả về tài khoản hiện tại và thay cookie Refresh Token. |
 | `POST /api/auth/logout` | Thu hồi phiên hiện tại và xóa cookie Refresh Token. |
@@ -95,6 +96,29 @@ npm run dev:frontend
 | `POST /api/departments`, `PATCH /api/departments/:id`, `DELETE /api/departments/:id` | Chỉ `QUAN_TRI` được thêm, sửa, xóa phòng ban. |
 | [`GET /api/health`](http://localhost:3000/api/health) | HTTP 200 nếu API đang chạy |
 | [`GET /api/health/db`](http://localhost:3000/api/health/db) | HTTP 200 nếu kết nối MySQL thành công, HTTP 503 nếu không kết nối được |
+
+### Đăng ký thực tập sinh
+
+Trang [Đăng ký](http://localhost:5173/sign-up) gọi API công khai `POST /api/auth/register`. Yêu cầu tối thiểu gồm ba trường sau.
+
+```json
+{
+  "email": "intern@example.test",
+  "password": "mat-khau-mau",
+  "fullName": "Nguyễn Văn An"
+}
+```
+
+Email và mật khẩu dùng cùng quy tắc với đăng nhập. Họ tên phải có nội dung và dài tối đa 150 ký tự sau khi bỏ khoảng trắng ở hai đầu. Có thể gửi thêm `phoneNumber` (10–11 chữ số), `dateOfBirth` (ngày hợp lệ dạng `YYYY-MM-DD`, không sau hôm nay), `gender` (`NAM`, `NU`, `KHAC`) và `identityNumber` (12 chữ số). Form kiểm tra xác nhận mật khẩu trước khi gửi.
+
+| HTTP | Kết quả |
+|---|---|
+| 201 | `{"message":"Đăng ký thành công."}` Người dùng có thể đăng nhập ngay. |
+| 400 | Dữ liệu không hợp lệ hoặc gửi thêm trường ngoài danh sách, kể cả `role` và `roleId`. |
+| 409 | Email hoặc số căn cước đã được sử dụng. |
+| 503 | Thiếu vai trò `THUC_TAP_SINH` trong bảng `vai_tro`. Kiểm tra migration `SeedDefaultRoles`. |
+
+Backend tự gán vai trò `THUC_TAP_SINH` và chỉ ghi vào `tai_khoan`. Bảng `thuc_tap_sinh` cần mã sinh viên, trường và ngành nên chưa tạo bản ghi ở bước đăng ký.
 
 ### Đăng nhập
 
@@ -264,7 +288,7 @@ backend/
     health/               Module kiểm tra trạng thái API và MySQL
     features/
       accounts/           Entity tài khoản, vai trò và AccountsService dùng chung
-      auth/               Đăng nhập, phiên, JWT, Guard và Decorator dùng chung
+      auth/               Đăng ký, đăng nhập, phiên, JWT, Guard và Decorator dùng chung
       departments/        Quản lý phòng ban và ví dụ phân quyền theo vai trò
     shared/               Hàm băm và kiểm tra mật khẩu bằng bcrypt
   test/                   Kiểm thử backend

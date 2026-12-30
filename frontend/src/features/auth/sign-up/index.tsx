@@ -20,7 +20,7 @@ export function SignUp({ redirectTo }: SignUpProps) {
       <Card className='w-full shadow-none'>
         <CardHeader className='text-center'>
           <CardTitle className='text-2xl leading-[1.33] font-bold tracking-tight'>
-            <h1>Đăng ký</h1>
+            <h1>Đăng ký thực tập sinh</h1>
           </CardTitle>
         </CardHeader>
 
