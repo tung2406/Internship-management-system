@@ -1,6 +1,6 @@
 import React from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { ArrowRight, ChevronRight, Laptop, Moon, Sun } from 'lucide-react'
+import { Laptop, Moon, Sun, User } from 'lucide-react'
 import {
   CommandDialog,
   CommandEmpty,
@@ -12,11 +12,14 @@ import {
 } from '@/components/ui/command'
 import { useSearch } from '@/context/search-provider'
 import { useTheme } from '@/context/theme-provider'
-import { sidebarData } from './layout/data/sidebar-data'
+import { useDashboardRole } from '@/stores/auth-store'
+import { ROLE_NAV_ITEMS } from './layout/data/sidebar-data'
 import { ScrollArea } from './ui/scroll-area'
 
 export function CommandMenu() {
   const navigate = useNavigate()
+  const role = useDashboardRole()
+  const navItems = role ? ROLE_NAV_ITEMS[role] : []
   const { setTheme } = useTheme()
   const { open, setOpen } = useSearch()
 
@@ -34,42 +37,26 @@ export function CommandMenu() {
       <CommandList>
         <ScrollArea type='hover' className='h-72 pe-1'>
           <CommandEmpty>Không tìm thấy kết quả.</CommandEmpty>
-          {sidebarData.navGroups.map(group => (
-            <CommandGroup key={group.title} heading={group.title}>
-              {group.items.map((navItem, i) => {
-                if (navItem.url)
-                  return (
-                    <CommandItem
-                      key={`${navItem.url}-${i}`}
-                      value={navItem.title}
-                      onSelect={() => {
-                        runCommand(() => navigate({ to: navItem.url }))
-                      }}
-                    >
-                      <div className='flex size-4 items-center justify-center'>
-                        <ArrowRight className='size-2 text-muted-foreground/80' />
-                      </div>
-                      {navItem.title}
-                    </CommandItem>
-                  )
-
-                return navItem.items?.map((subItem, i) => (
-                  <CommandItem
-                    key={`${navItem.title}-${subItem.url}-${i}`}
-                    value={`${navItem.title}-${subItem.url}`}
-                    onSelect={() => {
-                      runCommand(() => navigate({ to: subItem.url }))
-                    }}
-                  >
-                    <div className='flex size-4 items-center justify-center'>
-                      <ArrowRight className='size-2 text-muted-foreground/80' />
-                    </div>
-                    {navItem.title} <ChevronRight /> {subItem.title}
-                  </CommandItem>
-                ))
-              })}
-            </CommandGroup>
-          ))}
+          <CommandGroup heading='Trang'>
+            {navItems.map(({ id, title, to, icon: Icon }) =>
+              to ? (
+                <CommandItem
+                  key={id}
+                  value={title}
+                  onSelect={() => runCommand(() => navigate({ to }))}
+                >
+                  <Icon />
+                  {title}
+                </CommandItem>
+              ) : null
+            )}
+            <CommandItem
+              onSelect={() => runCommand(() => navigate({ to: '/profile' }))}
+            >
+              <User />
+              Hồ sơ cá nhân
+            </CommandItem>
+          </CommandGroup>
           <CommandSeparator />
           <CommandGroup heading='Giao diện'>
             <CommandItem onSelect={() => runCommand(() => setTheme('light'))}>

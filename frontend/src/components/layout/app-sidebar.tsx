@@ -1,30 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
-import {
-  Activity,
-  Award,
-  BarChart3,
-  Building2,
-  CalendarDays,
-  CalendarRange,
-  CheckSquare,
-  Clock,
-  DatabaseBackup,
-  FileCheck2,
-  FileSignature,
-  FileText,
-  LayoutDashboard,
-  LogOut,
-  Moon,
-  PlugZap,
-  Settings,
-  ShieldCheck,
-  Sun,
-  UserCheck,
-  Users,
-  Wallet,
-  type LucideIcon,
-} from 'lucide-react'
+import { LogOut, Moon, Settings, Sun } from 'lucide-react'
+import { ROLE_NAV_ITEMS } from '@/components/layout/data/sidebar-data'
 import { SignOutDialog } from '@/components/sign-out-dialog'
 import { Label } from '@/components/ui/label'
 import {
@@ -65,165 +42,6 @@ import {
 import { cn } from '@/lib/utils'
 import { useDashboardRole } from '@/stores/auth-store'
 
-type SidebarNavItem = {
-  id: string
-  title: string
-  icon: LucideIcon
-  to: string
-  badge?: number
-  group?: string
-}
-
-const ROLE_NAV_ITEMS: Record<DashboardRole, SidebarNavItem[]> = {
-  intern: [
-    { id: 'dashboard', title: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
-    { id: 'schedule', title: 'Lịch thực tập', to: '/intern/schedule', icon: CalendarDays },
-    { id: 'tasks', title: 'Nhiệm vụ', to: '/intern/tasks', icon: CheckSquare },
-    { id: 'reports', title: 'Báo cáo tuần', to: '/intern/reports', icon: FileText },
-    { id: 'attendance', title: 'Chấm công & Nghỉ phép', to: '/intern/attendance', icon: Clock },
-    { id: 'benefits', title: 'Quyền lợi & Hỗ trợ', to: '/intern/benefits', icon: Wallet },
-    { id: 'contracts', title: 'Hồ sơ & Hợp đồng', to: '/intern/contracts', icon: FileSignature },
-  ],
-  mentor: [
-    { id: 'dashboard', title: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
-    { id: 'interns', title: 'Thực tập sinh', to: '/mentor/interns', icon: Users },
-    { id: 'tasks', title: 'Nhiệm vụ', to: '/mentor/tasks', icon: CheckSquare },
-    { id: 'reports', title: 'Báo cáo tuần', to: '/mentor/reports', icon: FileText, badge: 5 },
-    { id: 'evaluations', title: 'Đánh giá', to: '/mentor/evaluations', icon: Award },
-  ],
-  hr: [
-    {
-      id: 'dashboard',
-      title: 'Dashboard',
-      to: '/dashboard',
-      icon: LayoutDashboard,
-      group: 'Tổng quan',
-    },
-    {
-      id: 'review-profiles',
-      title: 'Xét duyệt hồ sơ',
-      to: '/hr/review-profiles',
-      icon: FileCheck2,
-      badge: 4,
-      group: 'Tuyển dụng & Hồ sơ',
-    },
-    {
-      id: 'intern-profiles',
-      title: 'Hồ sơ thực tập sinh',
-      to: '/hr/intern-profiles',
-      icon: Users,
-      group: 'Tuyển dụng & Hồ sơ',
-    },
-    {
-      id: 'contracts',
-      title: 'Hợp đồng',
-      to: '/hr/contracts',
-      icon: FileSignature,
-      group: 'Tuyển dụng & Hồ sơ',
-    },
-    {
-      id: 'programs',
-      title: 'Chương trình thực tập',
-      to: '/hr/programs',
-      icon: CalendarRange,
-      group: 'Tổ chức thực tập',
-    },
-    {
-      id: 'schedule',
-      title: 'Lịch thực tập',
-      to: '/hr/schedule',
-      icon: CalendarDays,
-      group: 'Tổ chức thực tập',
-    },
-    {
-      id: 'departments',
-      title: 'Phòng ban',
-      to: '/departments',
-      icon: Building2,
-      group: 'Tổ chức thực tập',
-    },
-    {
-      id: 'mentors',
-      title: 'Mentor & Phân công',
-      to: '/hr/mentors',
-      icon: UserCheck,
-      group: 'Tổ chức thực tập',
-    },
-    {
-      id: 'attendance',
-      title: 'Chấm công & Nghỉ phép',
-      to: '/hr/attendance',
-      icon: Clock,
-      group: 'Vận hành & Báo cáo',
-    },
-    {
-      id: 'allowances',
-      title: 'Phụ cấp & Hỗ trợ',
-      to: '/hr/allowances',
-      icon: Wallet,
-      group: 'Vận hành & Báo cáo',
-    },
-    {
-      id: 'analytics',
-      title: 'Đánh giá & Thống kê',
-      to: '/hr/analytics',
-      icon: BarChart3,
-      group: 'Vận hành & Báo cáo',
-    },
-  ],
-  admin: [
-    {
-      id: 'dashboard',
-      title: 'Dashboard',
-      to: '/dashboard',
-      icon: LayoutDashboard,
-      group: 'Tổng quan',
-    },
-    {
-      id: 'accounts',
-      title: 'Tài khoản người dùng',
-      to: '/admin/accounts',
-      icon: Users,
-      group: 'Quản trị hệ thống',
-    },
-    {
-      id: 'roles',
-      title: 'Phân quyền',
-      to: '/admin/roles',
-      icon: ShieldCheck,
-      group: 'Quản trị hệ thống',
-    },
-    {
-      id: 'departments',
-      title: 'Phòng ban',
-      to: '/departments',
-      icon: Building2,
-      group: 'Tổ chức thực tập',
-    },
-    {
-      id: 'integrations',
-      title: 'Tích hợp hệ thống',
-      to: '/admin/integrations',
-      icon: PlugZap,
-      group: 'Tích hợp & Bảo mật',
-    },
-    {
-      id: 'backup',
-      title: 'Sao lưu dữ liệu',
-      to: '/admin/backup',
-      icon: DatabaseBackup,
-      group: 'Tích hợp & Bảo mật',
-    },
-    {
-      id: 'audit-logs',
-      title: 'Nhật ký hoạt động',
-      to: '/admin/audit-logs',
-      icon: Activity,
-      group: 'Tích hợp & Bảo mật',
-    },
-  ],
-}
-
 const COLLAPSED_ICON_ZOOM_CLASS =
   'transition-transform duration-200 group-data-[collapsible=icon]:group-hover/menu-button:scale-120'
 
@@ -263,7 +81,7 @@ function writeLastSidebarPill(snapshot: SidebarPillSnapshot | null) {
 
 export function AppSidebar() {
   const { collapsible, variant } = useLayout()
-  const { state: sidebarState } = useSidebar()
+  const { state: sidebarState, setOpenMobile } = useSidebar()
   const { resolvedTheme, setTheme } = useTheme()
   const isDark = resolvedTheme === 'dark'
   const [signOutOpen, setSignOutOpen] = useDialogState()
@@ -650,7 +468,8 @@ export function AppSidebar() {
                     ref={el => {
                       itemRefs.current[idx] = el
                     }}
-                    onMouseEnter={() => setHoveredIndex(idx)}
+                    title={item.to ? undefined : item.title + ' (đang phát triển)'}
+                    onMouseEnter={() => setHoveredIndex(item.to ? idx : null)}
                     className='animate-stagger-in relative z-10'
                     style={{ '--stagger': idx + 1 } as React.CSSProperties}
                   >
@@ -665,7 +484,16 @@ export function AppSidebar() {
                           'font-medium text-brand-strong data-[active=true]:text-brand-strong'
                       )}
                     >
-                      <Link to={item.to as '/dashboard'}>{content}</Link>
+                      {item.to ? (
+                        <Link to={item.to} onClick={() => setOpenMobile(false)}>
+                          {content}
+                        </Link>
+                      ) : (
+                        <button type='button' disabled>
+                          {content}
+                          <span className='sr-only'>Đang phát triển</span>
+                        </button>
+                      )}
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 </Fragment>
