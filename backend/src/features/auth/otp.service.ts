@@ -8,7 +8,8 @@ import {
 import { ConfigService } from '@nestjs/config'
 import { InjectRepository } from '@nestjs/typeorm'
 import { createHmac, randomInt, randomUUID, timingSafeEqual } from 'node:crypto'
-import { type EntityManager, LessThanOrEqual, QueryFailedError, Repository } from 'typeorm'
+import { type EntityManager, LessThanOrEqual, Repository } from 'typeorm'
+import { getMySqlErrorCode } from '../../database/mysql-error'
 import { MailService } from '../mail/mail.service'
 import { loginEmailKey } from './dto/login.dto'
 import type { ResendOtpDto, VerifyOtpDto } from './dto/otp.dto'
@@ -132,7 +133,7 @@ export class OtpService {
         else await repository.insert(otp)
       } catch (error) {
         // Two simultaneous first requests can both observe an empty slot.
-        if (error instanceof QueryFailedError && error.driverError?.code === 'ER_DUP_ENTRY') {
+        if (getMySqlErrorCode(error) === 'ER_DUP_ENTRY') {
           throw limited('OTP_COOLDOWN', 'Vui lòng chờ trước khi gửi lại mã.', COOLDOWN_SECONDS)
         }
         throw error

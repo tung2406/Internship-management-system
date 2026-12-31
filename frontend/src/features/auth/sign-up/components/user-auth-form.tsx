@@ -3,8 +3,9 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { AxiosError } from 'axios'
-import { AlertCircle, ArrowLeft, ArrowRight, Check, X } from 'lucide-react'
+import { AlertCircle, ArrowLeft, ArrowRight } from 'lucide-react'
 import { useForm, useWatch } from 'react-hook-form'
+import { toast } from 'sonner'
 import { PasswordInput } from '@/components/password-input'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -19,15 +20,15 @@ import {
 import { Input } from '@/components/ui/input'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { registerApi } from '@/lib/api-client'
-import { getServerErrorMessage } from '@/lib/handle-server-error'
+import {
+  getServerErrorMessage,
+  isServerOrNetworkError,
+} from '@/lib/handle-server-error'
 import { cn } from '@/lib/utils'
 import { otpPage } from '../../utils'
 import { NEW_PASSWORD_MIN, todayInVietnam } from '../../validation'
-import {
-  PASSWORD_REQUIREMENTS,
-  signUpSchema,
-  type SignUpFormValues,
-} from '../data/schema'
+import { PasswordChecklist } from '../../components/password-checklist'
+import { signUpSchema, type SignUpFormValues } from '../data/schema'
 
 interface UserAuthFormProps {
   redirectTo?: string
@@ -36,32 +37,6 @@ interface UserAuthFormProps {
 const STEP_FIELDS = {
   1: ['email', 'password', 'confirmPassword'] as const,
   2: ['hoTen', 'soDienThoai', 'ngaySinh', 'gioiTinh', 'soCanCuoc'] as const,
-}
-
-function PasswordChecklist({ password }: { password: string }) {
-  return (
-    <ul className='space-y-1 pt-1 text-xs'>
-      {PASSWORD_REQUIREMENTS.map(rule => {
-        const passed = rule.test(password)
-        return (
-          <li
-            key={rule.label}
-            className={cn(
-              'flex items-center gap-1.5',
-              passed ? 'text-green-600' : 'text-muted-foreground'
-            )}
-          >
-            {passed ? (
-              <Check className='size-3.5' />
-            ) : (
-              <X className='size-3.5' />
-            )}
-            {rule.label}
-          </li>
-        )
-      })}
-    </ul>
-  )
 }
 
 function getSignUpErrorMessage(error: unknown): string {
@@ -113,6 +88,11 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
       navigate(otpPage(challenge, values.email, redirectTo))
     },
     onError: error => {
+      if (isServerOrNetworkError(error)) {
+        setServerError(null)
+        toast.error(getSignUpErrorMessage(error))
+        return
+      }
       setServerError(getSignUpErrorMessage(error))
     },
   })

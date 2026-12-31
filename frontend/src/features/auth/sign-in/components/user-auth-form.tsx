@@ -20,7 +20,10 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { loginApi } from '@/lib/api-client'
-import { getServerErrorMessage } from '@/lib/handle-server-error'
+import {
+  getServerErrorMessage,
+  isServerOrNetworkError,
+} from '@/lib/handle-server-error'
 import { useAuthStore } from '@/stores/auth-store'
 import { getSafeRedirectPath, otpPage } from '../../utils'
 import { signInSchema, type SignInFormValues } from '../data/schema'
@@ -68,6 +71,11 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
       navigate({ href: getSafeRedirectPath(redirectTo), replace: true })
     },
     onError: error => {
+      if (isServerOrNetworkError(error)) {
+        setServerError(null)
+        toast.error(getSignInErrorMessage(error))
+        return
+      }
       setServerError(getSignInErrorMessage(error))
     },
   })

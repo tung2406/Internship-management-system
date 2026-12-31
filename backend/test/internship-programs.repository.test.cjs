@@ -83,6 +83,21 @@ test('list aggregates distinct approved students and pending applications for ju
   assert.doesNotMatch(aggregate.sql, /JOIN|LIMIT/)
 })
 
+test('capacity counts distinct approved students in the current transaction for one program', async context => {
+  const manager = source.createEntityManager()
+  const builder = context.mock.method(manager, 'createQueryBuilder')
+  context.mock.method(SelectQueryBuilder.prototype, 'getRawOne', async function () {
+    const [sql, values] = this.getQueryAndParameters()
+    assert.match(sql, /COUNT\(DISTINCT application.id_thuc_tap_sinh\)/)
+    assert.match(sql, /FROM `ho_so` `application` WHERE application.id_chuong_trinh = \? AND application.trang_thai = \?/)
+    assert.deepEqual(values, [12, 'DA_DUYET'])
+    return { total: '7' }
+  })
+  const repository = new InternshipProgramsRepository(source.getRepository(InternshipProgram))
+  assert.equal(await repository.countApprovedStudents(manager, 12), 7)
+  assert.equal(builder.mock.callCount(), 1)
+})
+
 test('list without filters includes all states and does not add search conditions', async context => {
   const { repository, calls } = setup(context)
   await repository.findPage({ ...defaults(), q: '' })

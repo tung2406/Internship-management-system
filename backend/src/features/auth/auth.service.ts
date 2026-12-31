@@ -10,7 +10,8 @@ import {
 import { JwtService } from '@nestjs/jwt'
 import { InjectRepository } from '@nestjs/typeorm'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { type EntityManager, IsNull, MoreThan, QueryFailedError, Repository } from 'typeorm'
+import { type EntityManager, IsNull, MoreThan, Repository } from 'typeorm'
+import { getMySqlErrorCode } from '../../database/mysql-error'
 import { hashPassword, verifyPassword } from '../../shared/password'
 import { AccountsService } from '../accounts/accounts.service'
 import { Account, AccountStatus } from '../accounts/entities/account.entity'
@@ -139,7 +140,7 @@ export class AuthService {
         manager.getRepository(Account),
       )
     } catch (error) {
-      if (error instanceof QueryFailedError && error.driverError?.code === 'ER_DUP_ENTRY') {
+      if (getMySqlErrorCode(error) === 'ER_DUP_ENTRY') {
         // Another account could have been created while the user entered the code.
         return null
       }

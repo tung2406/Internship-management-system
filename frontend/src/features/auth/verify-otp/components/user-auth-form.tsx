@@ -17,7 +17,10 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { sendOtpApi, verifyOtpApi } from '@/lib/api-client'
-import { getServerErrorMessage } from '@/lib/handle-server-error'
+import {
+  getServerErrorMessage,
+  isServerOrNetworkError,
+} from '@/lib/handle-server-error'
 import { useAuthStore } from '@/stores/auth-store'
 import type { VerifyOtpProps } from '..'
 import { getSafeRedirectPath, otpPage } from '../../utils'
@@ -100,6 +103,11 @@ export function UserAuthForm({
           search: { redirect: redirectTo },
           replace: true,
         })
+        return
+      }
+      if (isServerOrNetworkError(error)) {
+        setServerError(null)
+        toast.error(getOtpErrorMessage(error))
         return
       }
       setServerError(getOtpErrorMessage(error))

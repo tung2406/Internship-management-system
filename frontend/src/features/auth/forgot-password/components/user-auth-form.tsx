@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useLocation, useNavigate } from '@tanstack/react-router'
 import { AlertCircle, Loader2 } from 'lucide-react'
 import { useForm } from 'react-hook-form'
+import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -15,7 +16,10 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { forgotPasswordApi } from '@/lib/api-client'
-import { getServerErrorMessage } from '@/lib/handle-server-error'
+import {
+  getServerErrorMessage,
+  isServerOrNetworkError,
+} from '@/lib/handle-server-error'
 import { otpPage } from '../../utils'
 import {
   forgotPasswordSchema,
@@ -44,6 +48,11 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
     onSuccess: (challenge, values) => {
       navigate(otpPage(challenge, values.email, redirectTo))
     },
+    onError: err => {
+      if (isServerOrNetworkError(err)) {
+        toast.error(getServerErrorMessage(err))
+      }
+    },
   })
 
   return (
@@ -53,7 +62,7 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
         className='grid gap-4'
         noValidate
       >
-        {error && (
+        {error && !isServerOrNetworkError(error) && (
           <Alert variant='destructive'>
             <AlertCircle className='size-4' />
             <AlertDescription>{getServerErrorMessage(error)}</AlertDescription>
