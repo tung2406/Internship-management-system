@@ -13,6 +13,18 @@ const input = {
 }
 const expected = { ...input, description: null }
 
+test('findAll returns the repository page and preserves repository failures', async context => {
+  const criteria = { q: 'Web', statuses: ['TIEP_NHAN'], departmentIds: [1], page: 2, pageSize: 10 }
+  const page = { items: [{ id: 12, enrolledCount: 2, pendingCount: 3 }], total: 11, page: 2, pageSize: 10 }
+  const queries = { findPage: context.mock.fn(async () => page) }
+  const service = new InternshipProgramsService({}, {}, queries)
+  assert.equal(await service.findAll(criteria), page)
+  assert.deepEqual(queries.findPage.mock.calls[0].arguments, [criteria])
+  const failure = new Error('Database unavailable')
+  queries.findPage.mock.mockImplementation(async () => { throw failure })
+  await assert.rejects(service.findAll(criteria), error => error === failure)
+})
+
 function setup(context) {
   const programs = {
     existsBy: context.mock.fn(async () => false),
