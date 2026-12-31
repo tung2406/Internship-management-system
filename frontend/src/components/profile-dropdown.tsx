@@ -1,5 +1,7 @@
+import { useRef } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ChevronsUpDown } from 'lucide-react'
+import { ConfigDrawer } from '@/components/config-drawer'
 import { SignOutDialog } from '@/components/sign-out-dialog'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -21,7 +23,8 @@ type ProfileDropdownProps = {
 }
 
 export function ProfileDropdown({ variant = 'compact' }: ProfileDropdownProps) {
-  const [open, setOpen] = useDialogState()
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const [dialog, setDialog] = useDialogState<'settings' | 'sign-out'>()
   const authEmail = useAuthStore(s => s.auth.user?.email ?? '')
   const { data: profile } = useMyProfile()
 
@@ -32,7 +35,7 @@ export function ProfileDropdown({ variant = 'compact' }: ProfileDropdownProps) {
   return (
     <>
       <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
+        <DropdownMenuTrigger ref={triggerRef} asChild>
           {variant === 'expanded' ? (
             <Button
               variant='ghost'
@@ -80,19 +83,33 @@ export function ProfileDropdown({ variant = 'compact' }: ProfileDropdownProps) {
             <DropdownMenuItem asChild>
               <Link to='/'>Thanh toán</Link>
             </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link to='/'>Cài đặt</Link>
+            <DropdownMenuItem onSelect={() => setDialog('settings')}>
+              Cài đặt
             </DropdownMenuItem>
             <DropdownMenuItem>Nhóm mới</DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
-          <DropdownMenuItem variant='destructive' onClick={() => setOpen(true)}>
+          <DropdownMenuItem
+            variant='destructive'
+            onSelect={() => setDialog('sign-out')}
+          >
             Đăng xuất
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <SignOutDialog open={!!open} onOpenChange={setOpen} />
+      <ConfigDrawer
+        open={dialog === 'settings'}
+        onOpenChange={open => setDialog(open ? 'settings' : null)}
+        onCloseAutoFocus={event => {
+          event.preventDefault()
+          triggerRef.current?.focus()
+        }}
+      />
+      <SignOutDialog
+        open={dialog === 'sign-out'}
+        onOpenChange={open => setDialog(open ? 'sign-out' : null)}
+      />
     </>
   )
 }
