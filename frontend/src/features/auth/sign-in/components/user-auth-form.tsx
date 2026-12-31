@@ -22,7 +22,7 @@ import { Input } from '@/components/ui/input'
 import { loginApi } from '@/lib/api-client'
 import { getServerErrorMessage } from '@/lib/handle-server-error'
 import { useAuthStore } from '@/stores/auth-store'
-import { getSafeRedirectPath } from '../../utils'
+import { getSafeRedirectPath, otpPage } from '../../utils'
 import { signInSchema, type SignInFormValues } from '../data/schema'
 
 interface UserAuthFormProps {
@@ -58,6 +58,10 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
   const { mutate, isPending } = useMutation({
     mutationFn: (values: SignInFormValues) => loginApi(values),
     onSuccess: (data, variables) => {
+      if ('otpRequired' in data) {
+        navigate(otpPage(data, variables.email, redirectTo, variables.rememberMe))
+        return
+      }
       auth.setAccessToken(data.accessToken, variables.rememberMe)
       auth.setUser(data.user)
       toast.success('Đăng nhập thành công.')

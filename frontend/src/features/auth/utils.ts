@@ -1,4 +1,5 @@
 import { redirect } from '@tanstack/react-router'
+import type { OtpChallenge, OtpRequest } from '@/lib/api-client'
 import { type DashboardRole, getDashboardRole } from '@/lib/auth-session'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -37,4 +38,42 @@ export function getSafeRedirectPath(
     return fallback
   }
   return trimmed
+}
+
+declare module '@tanstack/react-router' {
+  interface HistoryState {
+    resetVerified?: boolean
+    otp?: OtpRequest & {
+      rememberMe: boolean
+      resendAt: number
+      expiresIn: number
+    }
+  }
+}
+
+export function otpPage(
+  challenge: Pick<
+    OtpChallenge,
+    'requestId' | 'purpose' | 'resendAfter' | 'expiresIn'
+  >,
+  email: string,
+  redirect?: string,
+  rememberMe = false
+) {
+  const { requestId, purpose, resendAfter, expiresIn } = challenge
+  return {
+    to: '/verify-otp' as const,
+    search: { redirect },
+    state: {
+      otp: {
+        email,
+        requestId,
+        purpose,
+        rememberMe,
+        expiresIn,
+        resendAt: Date.now() + resendAfter * 1000,
+      },
+    },
+    replace: true,
+  }
 }

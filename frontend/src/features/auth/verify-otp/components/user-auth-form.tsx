@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { AxiosError } from 'axios'
 import { AlertCircle, Loader2 } from 'lucide-react'
+import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -16,38 +16,42 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import {
-  sendOtpApi,
-  verifyOtpApi,
-  type OtpPurpose,
-} from '@/lib/api-client'
+import { sendOtpApi, verifyOtpApi } from '@/lib/api-client'
 import { getServerErrorMessage } from '@/lib/handle-server-error'
+import { useAuthStore } from '@/stores/auth-store'
+import type { VerifyOtpProps } from '..'
+import { getSafeRedirectPath, otpPage } from '../../utils'
 import { verifyOtpSchema, type VerifyOtpFormValues } from '../data/schema'
 
-interface UserAuthFormProps {
-  email: string
-  purpose: OtpPurpose
-  redirectTo?: string
-}
-
-const RESEND_COOLDOWN_SECONDS = 60
-
-const PURPOSE_REDIRECTS: Record<OtpPurpose, string> = {
-  register: '/sign-up',
-  'forgot-password': '/forgot-password',
+function remainingSeconds(resendAt: number) {
+  return Math.max(0, Math.ceil((resendAt - Date.now()) / 1000))
 }
 
 function getOtpErrorMessage(error: unknown): string {
   if (error instanceof AxiosError && error.response?.status === 400) {
     return 'Mã OTP không đúng hoặc đã hết hạn. Vui lòng thử lại.'
   }
-  return getServerErrorMessage(error, 'Xác thực OTP thất bại. Vui lòng thử lại sau.')
+  return getServerErrorMessage(
+    error,
+    'Xác thực OTP thất bại. Vui lòng thử lại sau.'
+  )
 }
 
-export function UserAuthForm({ email, purpose, redirectTo }: UserAuthFormProps) {
+export function UserAuthForm({
+  email,
+  purpose,
+  requestId,
+  rememberMe,
+  resendAt,
+  expiresIn,
+  redirectTo,
+  onReset,
+}: VerifyOtpProps) {
+  const request = { email, purpose, requestId }
+  const auth = useAuthStore(state => state.auth)
   const navigate = useNavigate()
   const [serverError, setServerError] = useState<string | null>(null)
-  const [cooldown, setCooldown] = useState(0)
+  const [cooldown, setCooldown] = useState(() => remainingSeconds(resendAt))
 
   const form = useForm<VerifyOtpFormValues>({
     resolver: zodResolver(verifyOtpSchema),
@@ -56,32 +60,71 @@ export function UserAuthForm({ email, purpose, redirectTo }: UserAuthFormProps) 
 
   useEffect(() => {
     if (cooldown <= 0) return
-    const timer = setTimeout(() => setCooldown(c => c - 1), 1000)
+    const timer = setTimeout(
+      () => setCooldown(remainingSeconds(resendAt)),
+      1000
+    )
     return () => clearTimeout(timer)
-  }, [cooldown])
+  }, [cooldown, resendAt])
 
   const { mutate, isPending } = useMutation({
     mutationFn: (values: VerifyOtpFormValues) =>
-      verifyOtpApi({ email, purpose, code: values.code }),
-    onSuccess: () => {
-      toast.success('Xác thực thành công.')
-      navigate({
-        href: redirectTo || PURPOSE_REDIRECTS[purpose],
-        replace: true,
-      })
+      verifyOtpApi({ ...request, code: values.code }),
+    gcTime: 0,
+    onSuccess: result => {
+      if ('accessToken' in result) {
+        auth.setAccessToken(result.accessToken, rememberMe)
+        auth.setUser(result.user)
+        toast.success('Đăng nhập thành công.')
+        navigate({ href: getSafeRedirectPath(redirectTo), replace: true })
+      } else if ('token' in result) {
+        onReset(result.token)
+      } else {
+        toast.success(result.message)
+        navigate({
+          to: '/sign-in',
+          search: { redirect: redirectTo },
+          replace: true,
+        })
+      }
     },
     onError: error => {
+      if (
+        purpose === 'register' &&
+        error instanceof AxiosError &&
+        error.response?.status === 409
+      ) {
+        toast.error(getServerErrorMessage(error))
+        navigate({
+          to: '/sign-up',
+          search: { redirect: redirectTo },
+          replace: true,
+        })
+        return
+      }
       setServerError(getOtpErrorMessage(error))
     },
   })
 
   const { mutate: resend, isPending: isResending } = useMutation({
-    mutationFn: () => sendOtpApi({ email, purpose }),
-    onSuccess: () => {
-      setCooldown(RESEND_COOLDOWN_SECONDS)
-      toast.success('Đã gửi lại mã OTP. Vui lòng kiểm tra email.')
+    mutationFn: () => sendOtpApi(request),
+    onSuccess: result => {
+      navigate(otpPage(result, email, redirectTo, rememberMe))
+      toast.success(result.message)
     },
     onError: error => {
+      const retryAfter =
+        error instanceof AxiosError && error.response?.data?.retryAfter
+      if (retryAfter > 0) {
+        navigate(
+          otpPage(
+            { requestId, purpose, expiresIn, resendAfter: retryAfter },
+            email,
+            redirectTo,
+            rememberMe
+          )
+        )
+      }
       toast.error(getServerErrorMessage(error, 'Gửi lại mã OTP thất bại.'))
     },
   })
@@ -112,11 +155,12 @@ export function UserAuthForm({ email, purpose, redirectTo }: UserAuthFormProps) 
             <FormItem>
               <FormControl>
                 <Input
+                  aria-label='Mã OTP'
                   inputMode='numeric'
                   autoComplete='one-time-code'
                   placeholder='••••••'
                   maxLength={6}
-                  disabled={isPending}
+                  disabled={isPending || isResending}
                   className='h-12 text-center text-lg font-semibold tracking-[0.5em]'
                   {...field}
                   onChange={e =>
@@ -129,7 +173,11 @@ export function UserAuthForm({ email, purpose, redirectTo }: UserAuthFormProps) 
           )}
         />
 
-        <Button type='submit' className='w-full' disabled={isPending}>
+        <Button
+          type='submit'
+          className='w-full'
+          disabled={isPending || isResending}
+        >
           {isPending && <Loader2 className='size-4 animate-spin' />}
           {isPending ? 'Đang xác thực...' : 'Xác nhận'}
         </Button>
@@ -138,13 +186,11 @@ export function UserAuthForm({ email, purpose, redirectTo }: UserAuthFormProps) 
           type='button'
           variant='link'
           className='h-auto p-0'
-          disabled={isResending || cooldown > 0}
+          disabled={isPending || isResending || cooldown > 0}
           onClick={() => resend()}
         >
           {isResending && <Loader2 className='size-4 animate-spin' />}
-          {cooldown > 0
-            ? `Gửi lại mã sau ${cooldown}s`
-            : 'Gửi lại mã OTP'}
+          {cooldown > 0 ? `Gửi lại mã sau ${cooldown}s` : 'Gửi lại mã OTP'}
         </Button>
       </form>
     </Form>

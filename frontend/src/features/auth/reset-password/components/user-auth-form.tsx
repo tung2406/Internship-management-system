@@ -31,6 +31,7 @@ export function UserAuthForm({ token }: { token: string }) {
     defaultValues: { newPassword: '', confirmPassword: '' },
   })
   const { mutate, isPending, error } = useMutation({
+    gcTime: 0,
     mutationFn: ({ newPassword }: ResetPasswordFormValues) =>
       resetPasswordApi({ token, newPassword }),
     onSuccess: ({ message }) => {
