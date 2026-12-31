@@ -39,14 +39,19 @@ export function DataTableViewOptions<TData>({
               typeof column.accessorFn !== 'undefined' && column.getCanHide()
           )
           .map(column => {
+            const meta = column.columnDef.meta as { label?: string } | undefined
+            const label =
+              meta?.label ??
+              (typeof column.columnDef.header === 'string'
+                ? column.columnDef.header
+                : column.id)
             return (
               <DropdownMenuCheckboxItem
                 key={column.id}
-                className='capitalize'
                 checked={column.getIsVisible()}
                 onCheckedChange={value => column.toggleVisibility(!!value)}
               >
-                {column.id}
+                {label}
               </DropdownMenuCheckboxItem>
             )
           })}

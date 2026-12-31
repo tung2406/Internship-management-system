@@ -94,7 +94,8 @@ export function DepartmentsPage() {
         </div>
         <section
           aria-label='Tổng quan danh sách phòng ban'
-          className='flex flex-col gap-4 rounded-xl border bg-card px-5 py-4 shadow-sm sm:flex-row sm:items-center sm:justify-between'
+          className='animate-stagger-in flex flex-col gap-4 rounded-xl border bg-card px-5 py-4 shadow-sm sm:flex-row sm:items-center sm:justify-between'
+          style={{ '--stagger': 1 } as React.CSSProperties}
         >
           <h2 className='flex shrink-0 items-center gap-3 text-base font-semibold tracking-tight'>
             Tất cả phòng ban
@@ -157,27 +158,32 @@ export function DepartmentsPage() {
             </AlertDescription>
           </Alert>
         ) : (
-          <DepartmentsTable
-            canManage={canManage}
-            items={list.data?.items ?? []}
-            total={list.data?.total ?? 0}
-            pagination={pagination}
-            onPaginationChange={updater =>
-              setPagination(previous => {
-                const next =
-                  typeof updater === 'function' ? updater(previous) : updater
-                return next.pageSize !== previous.pageSize
-                  ? { ...next, pageIndex: 0 }
-                  : next
-              })
-            }
-            onEdit={setEditing}
-            onDelete={department => {
-              remove.reset()
-              setDeleting(department)
-            }}
-            loading={list.isFetching}
-          />
+          <div
+            className='animate-stagger-in'
+            style={{ '--stagger': 2 } as React.CSSProperties}
+          >
+            <DepartmentsTable
+              canManage={canManage}
+              items={list.data?.items ?? []}
+              total={list.data?.total ?? 0}
+              pagination={pagination}
+              onPaginationChange={updater =>
+                setPagination(previous => {
+                  const next =
+                    typeof updater === 'function' ? updater(previous) : updater
+                  return next.pageSize !== previous.pageSize
+                    ? { ...next, pageIndex: 0 }
+                    : next
+                })
+              }
+              onEdit={setEditing}
+              onDelete={department => {
+                remove.reset()
+                setDeleting(department)
+              }}
+              loading={list.isFetching}
+            />
+          </div>
         )}
       </Main>
       {canManage && editing !== undefined && (

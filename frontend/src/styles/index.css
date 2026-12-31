@@ -81,17 +81,22 @@
 @keyframes stagger-in {
   0% {
     opacity: 0;
-    transform: translate(-10px, 8px);
   }
   100% {
     opacity: 1;
-    transform: translate(0, 0);
   }
 }
 
 .animate-stagger-in {
-  animation: stagger-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: stagger-in 420ms ease-out both;
   animation-delay: calc(var(--stagger, 0) * 55ms);
+}
+
+/* Hold incoming page hidden until scheduleRouteEnter runs WAAPI in reverse/forward order */
+html[data-nav-dir='down'] main .animate-stagger-in,
+html[data-nav-dir='up'] main .animate-stagger-in {
+  animation: none;
+  opacity: 0;
 }
 
 html[data-intro-playing='true'] .animate-stagger-in {
@@ -154,10 +159,122 @@ html[data-shell-animated='true'] header .animate-stagger-in {
   animation-delay: calc(var(--tile-index, 0) * 105ms);
 }
 
+@keyframes demo-fade-loop {
+  0%,
+  10% {
+    opacity: 0.15;
+  }
+  45%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.15;
+  }
+}
+
+.animate-demo-fade {
+  animation: demo-fade-loop 1.8s ease-out infinite;
+}
+
+@keyframes demo-route-loop {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  30%,
+  65% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+
+.animate-demo-route {
+  animation: demo-route-loop 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes demo-hover-pill-loop {
+  0%,
+  20% {
+    transform: translateY(0px);
+  }
+  45%,
+  60% {
+    transform: translateY(24px);
+  }
+  85%,
+  100% {
+    transform: translateY(48px);
+  }
+}
+
+.animate-demo-hover-pill {
+  animation: demo-hover-pill-loop 2.1s ease-in-out infinite alternate;
+}
+
+@keyframes demo-active-pill-loop {
+  0%,
+  18% {
+    transform: translateY(0px) scaleY(1);
+  }
+  42% {
+    transform: translateY(20px) scaleY(1.85);
+  }
+  70%,
+  100% {
+    transform: translateY(48px) scaleY(1);
+  }
+}
+
+.animate-demo-active-pill {
+  transform-origin: center;
+  animation: demo-active-pill-loop 2s cubic-bezier(0.22, 1, 0.36, 1) infinite alternate;
+}
+
+@keyframes demo-theme-splash-loop {
+  0% {
+    transform: scale(0.4);
+    opacity: 0.85;
+  }
+  70%,
+  100% {
+    transform: scale(11);
+    opacity: 0;
+  }
+}
+
+.animate-demo-theme-splash {
+  animation: demo-theme-splash-loop 1.8s ease-out infinite;
+}
+
+@keyframes demo-theme-fade-loop {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.animate-demo-theme-fade {
+  animation: demo-theme-fade-loop 1.8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-stagger-in,
   .animate-btn-shake,
-  .animate-edunera-tile {
+  .animate-edunera-tile,
+  .animate-demo-fade,
+  .animate-demo-route,
+  .animate-demo-hover-pill,
+  .animate-demo-active-pill,
+  .animate-demo-theme-splash,
+  .animate-demo-theme-fade {
     animation: none;
   }
 }
