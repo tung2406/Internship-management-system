@@ -97,10 +97,11 @@ export function SplashIntro() {
 
     logo.animate(
       [
-        { transform: 'translateY(0px) scale(0.96)', opacity: 0, offset: 0 },
-        { transform: 'translateY(0px) scale(1)', opacity: 1, offset: 0.2 },
-        { transform: 'translateY(-7px) scale(1.05)', opacity: 1, offset: 0.52 },
-        { transform: 'translateY(3px) scale(0.985)', opacity: 1, offset: 0.78 },
+        { transform: 'translateY(14px) scale(0.88)', opacity: 0, offset: 0 },
+        { transform: 'translateY(-18px) scale(1.16)', opacity: 1, offset: 0.24 },
+        { transform: 'translateY(10px) scale(0.94)', opacity: 1, offset: 0.48 },
+        { transform: 'translateY(-5px) scale(1.04)', opacity: 1, offset: 0.68 },
+        { transform: 'translateY(2px) scale(0.99)', opacity: 1, offset: 0.85 },
         { transform: 'translateY(0px) scale(1)', opacity: 1, offset: 1 },
       ],
       {
