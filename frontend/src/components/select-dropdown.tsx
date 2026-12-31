@@ -1,4 +1,4 @@
-import { Loader } from 'lucide-react'
+import { BrandLoader } from '@/components/ui/brand-loader'
 import { FormControl } from '@/components/ui/form'
 import {
   Select,
@@ -44,8 +44,7 @@ export function SelectDropdown({
         {isPending ? (
           <SelectItem disabled value='loading' className='h-14'>
             <div className='flex items-center justify-center gap-2'>
-              <Loader className='h-5 w-5 animate-spin' />
-              {'  '}
+              <BrandLoader decorative className='size-5 text-brand-strong' />
               Đang tải...
             </div>
           </SelectItem>

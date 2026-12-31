@@ -20,6 +20,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
+import { Skeleton } from '@/components/ui/skeleton'
 import { getServerErrorMessage } from '@/lib/handle-server-error'
 import { useDashboardRole } from '@/stores/auth-store'
 import {
@@ -62,23 +63,23 @@ function ProfileSkeleton() {
   return (
     <Card className='shadow-none'>
       <CardHeader>
-        <div className='h-6 w-44 animate-pulse rounded bg-muted' />
-        <div className='h-4 w-72 animate-pulse rounded bg-muted' />
+        <Skeleton className='h-6 w-44' />
+        <Skeleton className='h-4 w-72' />
       </CardHeader>
       <CardContent className='space-y-6'>
         <div className='flex items-center gap-4'>
-          <div className='size-16 shrink-0 animate-pulse rounded-full bg-muted' />
+          <Skeleton className='size-16 shrink-0 rounded-full' />
           <div className='space-y-2'>
-            <div className='h-5 w-40 animate-pulse rounded bg-muted' />
-            <div className='h-4 w-56 animate-pulse rounded bg-muted' />
+            <Skeleton className='h-5 w-40' />
+            <Skeleton className='h-4 w-56' />
           </div>
         </div>
         <Separator />
         <div className='grid gap-4 sm:grid-cols-2'>
           {Array.from({ length: 6 }).map((_, idx) => (
             <div key={idx} className='space-y-2'>
-              <div className='h-4 w-24 animate-pulse rounded bg-muted' />
-              <div className='h-10 w-full animate-pulse rounded-md bg-muted' />
+              <Skeleton className='h-4 w-24' />
+              <Skeleton className='h-10 w-full' />
             </div>
           ))}
         </div>
