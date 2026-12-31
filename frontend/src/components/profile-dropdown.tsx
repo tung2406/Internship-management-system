@@ -16,13 +16,15 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { getProfileInitials, useMyProfile } from '@/features/profile/api'
 import useDialogState from '@/hooks/use-dialog-state'
+import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
 type ProfileDropdownProps = {
-  variant?: 'compact' | 'expanded'
+  variant?: 'compact' | 'expanded' | 'landing'
 }
 
 export function ProfileDropdown({ variant = 'compact' }: ProfileDropdownProps) {
+  const isLanding = variant === 'landing'
   const triggerRef = useRef<HTMLButtonElement>(null)
   const [dialog, setDialog] = useDialogState<'settings' | 'sign-out'>()
   const authEmail = useAuthStore(s => s.auth.user?.email ?? '')
@@ -36,21 +38,30 @@ export function ProfileDropdown({ variant = 'compact' }: ProfileDropdownProps) {
     <>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger ref={triggerRef} asChild>
-          {variant === 'expanded' ? (
+          {variant !== 'compact' ? (
             <Button
               variant='ghost'
-              className='h-10 gap-2.5 rounded-lg border bg-muted/25 px-2 text-start'
+              aria-label={`Menu tài khoản của ${displayName}`}
+              className={cn(
+                'h-10 gap-2.5 rounded-lg border bg-muted/25 px-2 text-start',
+                isLanding && 'max-w-72 min-w-0 shrink'
+              )}
             >
               <Avatar className='h-8 w-8 rounded-lg'>
                 <AvatarFallback className='rounded-lg bg-brand/15 font-semibold text-brand-strong'>
                   {initials}
                 </AvatarFallback>
               </Avatar>
-              <div className='hidden flex-col leading-tight sm:flex'>
+              <div
+                className={cn(
+                  'min-w-0 flex-col leading-tight',
+                  isLanding ? 'flex' : 'hidden sm:flex'
+                )}
+              >
                 <span className='truncate text-sm font-semibold'>
                   {displayName}
                 </span>
-                <span className='truncate text-xs font-normal text-muted-foreground'>
+                <span className='hidden truncate text-xs font-normal text-muted-foreground sm:block'>
                   {displayEmail}
                 </span>
               </div>
@@ -68,7 +79,7 @@ export function ProfileDropdown({ variant = 'compact' }: ProfileDropdownProps) {
         </DropdownMenuTrigger>
         <DropdownMenuContent className='w-56' align='end' forceMount>
           <DropdownMenuLabel className='font-normal'>
-            <div className='flex flex-col gap-1.5'>
+            <div className='flex flex-col gap-1.5 wrap-anywhere'>
               <p className='text-sm leading-none font-medium'>{displayName}</p>
               <p className='text-xs leading-none text-muted-foreground'>
                 {displayEmail}
@@ -76,18 +87,24 @@ export function ProfileDropdown({ variant = 'compact' }: ProfileDropdownProps) {
             </div>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
-          <DropdownMenuGroup>
+          {isLanding ? (
             <DropdownMenuItem asChild>
-              <Link to='/profile'>Hồ sơ</Link>
+              <Link to='/dashboard'>Vào Dashboard</Link>
             </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link to='/'>Thanh toán</Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setDialog('settings')}>
-              Cài đặt
-            </DropdownMenuItem>
-            <DropdownMenuItem>Nhóm mới</DropdownMenuItem>
-          </DropdownMenuGroup>
+          ) : (
+            <DropdownMenuGroup>
+              <DropdownMenuItem asChild>
+                <Link to='/profile'>Hồ sơ</Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link to='/'>Thanh toán</Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setDialog('settings')}>
+                Cài đặt
+              </DropdownMenuItem>
+              <DropdownMenuItem>Nhóm mới</DropdownMenuItem>
+            </DropdownMenuGroup>
+          )}
           <DropdownMenuSeparator />
           <DropdownMenuItem
             variant='destructive'
@@ -98,14 +115,16 @@ export function ProfileDropdown({ variant = 'compact' }: ProfileDropdownProps) {
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <ConfigDrawer
-        open={dialog === 'settings'}
-        onOpenChange={open => setDialog(open ? 'settings' : null)}
-        onCloseAutoFocus={event => {
-          event.preventDefault()
-          triggerRef.current?.focus()
-        }}
-      />
+      {!isLanding && (
+        <ConfigDrawer
+          open={dialog === 'settings'}
+          onOpenChange={open => setDialog(open ? 'settings' : null)}
+          onCloseAutoFocus={event => {
+            event.preventDefault()
+            triggerRef.current?.focus()
+          }}
+        />
+      )}
       <SignOutDialog
         open={dialog === 'sign-out'}
         onOpenChange={open => setDialog(open ? 'sign-out' : null)}
