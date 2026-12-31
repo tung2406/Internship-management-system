@@ -1,7 +1,7 @@
+import { Link } from '@tanstack/react-router'
 import {
   Award,
   Download,
-  FileSignature,
   FolderPlus,
   UserPlus,
 } from 'lucide-react'
@@ -17,7 +17,6 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -35,15 +34,13 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { HR_DASHBOARD } from '../data/mock-dashboard'
+import { OpenProgramsCard } from './open-programs-card'
 import { ProfileBanner } from './profile-banner'
 
 const LOAD_STATUS_CLASS = {
-  'Ổn định':
-    'bg-teal-100/30 text-teal-900 border-teal-200 dark:text-teal-200 dark:border-teal-800',
-  'Gần đầy':
-    'bg-amber-100/50 text-amber-900 border-amber-300 dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-800',
-  'Quá tải':
-    'bg-destructive/10 text-destructive border-destructive/20 dark:bg-destructive/50 dark:text-primary',
+  'Ổn định': 'text-teal-700 dark:text-teal-400',
+  'Gần đầy': 'text-amber-700 dark:text-amber-400',
+  'Quá tải': 'text-destructive',
 }
 
 export function HrDashboard() {
@@ -58,9 +55,11 @@ export function HrDashboard() {
           <UserPlus className='size-4' />
           Thêm hồ sơ TTS
         </Button>
-        <Button size='sm' variant='outline' className='gap-2'>
-          <FolderPlus className='size-4' />
-          Tạo chương trình
+        <Button asChild size='sm' variant='outline' className='gap-2'>
+          <Link to='/hr/programs' search={{ create: true }}>
+            <FolderPlus className='size-4' />
+            Tạo chương trình
+          </Link>
         </Button>
         <Button size='sm' variant='outline' className='gap-2'>
           <Download className='size-4' />
@@ -86,9 +85,6 @@ export function HrDashboard() {
         >
           <CardHeader className='pb-3'>
             <CardTitle className='text-base'>Chuyên cần hôm nay</CardTitle>
-            <CardDescription className='text-xs'>
-              Tổng số {HR_DASHBOARD.attendanceToday.total} thực tập sinh
-            </CardDescription>
           </CardHeader>
           <CardContent className='grid grid-cols-3 gap-2 text-center'>
             <div className='rounded-lg border bg-teal-50/40 p-3 dark:bg-teal-950/20'>
@@ -118,32 +114,25 @@ export function HrDashboard() {
         >
           <CardHeader className='pb-3'>
             <CardTitle className='flex items-center gap-2 text-base'>
-              <FileSignature className='size-4 text-brand-strong' />
               Hợp đồng cần xử lý
             </CardTitle>
-            <CardDescription className='text-xs'>
-              Theo dõi ký kết &amp; lưu trữ hồ sơ
-            </CardDescription>
           </CardHeader>
           <CardContent className='space-y-3 text-sm'>
             <div className='flex items-center justify-between rounded-md border bg-muted/30 px-3 py-2'>
               <span className='text-xs text-muted-foreground'>
                 Chưa upload hợp đồng
               </span>
-              <Badge variant='destructive'>
+              <span className='text-sm font-semibold tabular-nums text-destructive'>
                 {HR_DASHBOARD.contracts.notUploaded}
-              </Badge>
+              </span>
             </div>
             <div className='flex items-center justify-between rounded-md border bg-muted/30 px-3 py-2'>
               <span className='text-xs text-muted-foreground'>
                 Đang chờ TTS xác nhận
               </span>
-              <Badge
-                variant='outline'
-                className='border-amber-300 bg-amber-100/50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
-              >
+              <span className='text-sm font-semibold tabular-nums text-amber-700 dark:text-amber-400'>
                 {HR_DASHBOARD.contracts.awaitingConfirm}
-              </Badge>
+              </span>
             </div>
           </CardContent>
         </Card>
@@ -157,9 +146,6 @@ export function HrDashboard() {
               <Award className='size-4 text-brand-strong' />
               Tổng hợp đánh giá cuối kỳ
             </CardTitle>
-            <CardDescription className='text-xs'>
-              Tiến độ Mentor chấm điểm thực tập sinh
-            </CardDescription>
           </CardHeader>
           <CardContent className='space-y-3'>
             <div className='flex items-baseline justify-between'>
@@ -181,52 +167,52 @@ export function HrDashboard() {
         </Card>
       </div>
 
-      {/* Mentor Workload Table (moved from Admin — US31) */}
-      <Card
-        className='animate-stagger-in shadow-none'
-        style={{ '--stagger': 8 } as React.CSSProperties}
-      >
-        <CardHeader className='flex flex-row items-start justify-between gap-2'>
-          <div>
-            <CardTitle>Bảng tải công việc Mentor</CardTitle>
-            <CardDescription>
-              Số TTS mỗi Mentor đang quản lý để cân bằng khi phân công
-            </CardDescription>
-          </div>
-          <Button variant='ghost' size='sm' className='text-brand-strong'>
-            Phân công
-          </Button>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Mentor</TableHead>
-                <TableHead>Số thực tập sinh</TableHead>
-                <TableHead>Trạng thái</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {HR_DASHBOARD.mentorLoad.map(m => (
-                <TableRow key={m.name}>
-                  <TableCell className='font-medium'>{m.name}</TableCell>
-                  <TableCell>
-                    {m.interns} / {m.max}
-                  </TableCell>
-                  <TableCell>
-                    <Badge
-                      variant='outline'
-                      className={LOAD_STATUS_CLASS[m.status]}
-                    >
-                      {m.status}
-                    </Badge>
-                  </TableCell>
+      {/* Latest Open Programs (API) + Mentor Workload Table (US31) */}
+      <div className='grid gap-6 lg:grid-cols-12'>
+        <OpenProgramsCard />
+
+        <Card
+          className='animate-stagger-in shadow-none lg:col-span-6'
+          style={{ '--stagger': 8 } as React.CSSProperties}
+        >
+          <CardHeader className='flex flex-row items-start justify-between gap-2'>
+            <div>
+              <CardTitle>Bảng tải công việc Mentor</CardTitle>
+            </div>
+            <Button variant='ghost' size='sm' className='text-brand-strong'>
+              Phân công
+            </Button>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Mentor</TableHead>
+                  <TableHead>Số thực tập sinh</TableHead>
+                  <TableHead>Trạng thái</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+              </TableHeader>
+              <TableBody>
+                {HR_DASHBOARD.mentorLoad.map(m => (
+                  <TableRow key={m.name}>
+                    <TableCell className='font-medium'>{m.name}</TableCell>
+                    <TableCell>
+                      {m.interns} / {m.max}
+                    </TableCell>
+                    <TableCell>
+                      <span
+                        className={`text-sm font-medium ${LOAD_STATUS_CLASS[m.status]}`}
+                      >
+                        {m.status}
+                      </span>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      </div>
 
       {/* Charts Row: By School Bar + By Department Donut */}
       <div className='grid gap-6 lg:grid-cols-12'>
