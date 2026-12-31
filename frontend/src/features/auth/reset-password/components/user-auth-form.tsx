@@ -19,6 +19,7 @@ import { resetPasswordApi } from '@/lib/api-client'
 import { getServerErrorMessage } from '@/lib/handle-server-error'
 import { useAuthStore } from '@/stores/auth-store'
 import { NEW_PASSWORD_MIN } from '../../validation'
+import { PasswordChecklist } from '../../components/password-checklist'
 import {
   resetPasswordSchema,
   type ResetPasswordFormValues,
@@ -30,6 +31,7 @@ export function UserAuthForm({ token }: { token: string }) {
     resolver: zodResolver(resetPasswordSchema),
     defaultValues: { newPassword: '', confirmPassword: '' },
   })
+  const newPassword = form.watch('newPassword')
   const { mutate, isPending, error } = useMutation({
     mutationFn: ({ newPassword }: ResetPasswordFormValues) =>
       resetPasswordApi({ token, newPassword }),
@@ -81,6 +83,9 @@ export function UserAuthForm({ token }: { token: string }) {
                     {...field}
                   />
                 </FormControl>
+                {name === 'newPassword' && newPassword.length > 0 && (
+                  <PasswordChecklist password={newPassword} />
+                )}
                 <FormMessage />
               </FormItem>
             )}
