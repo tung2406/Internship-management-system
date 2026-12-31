@@ -29,12 +29,14 @@ import {
 } from '@/components/ui/sheet'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
-  APPLICANT_STATUS_BADGE_CLASS,
-  APPLICANT_STATUS_LABELS,
   PROGRAM_STATUS_BADGE_CLASS,
   PROGRAM_STATUS_LABELS,
-  type ApplicantStatus,
   type InternshipProgramItem,
+} from '../api'
+import {
+  APPLICANT_STATUS_BADGE_CLASS,
+  APPLICANT_STATUS_LABELS,
+  type ApplicantStatus,
   type ProgramApplicant,
 } from '../data/mock-programs'
 

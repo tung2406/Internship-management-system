@@ -40,6 +40,13 @@ export function getServerErrorMessage(
   return fallback
 }
 
+export function isServerOrNetworkError(error: unknown): boolean {
+  if (error instanceof AxiosError) {
+    return !error.response || error.response.status >= 500
+  }
+  return true
+}
+
 export function handleServerError(error: unknown) {
   if (import.meta.env.DEV) {
     // eslint-disable-next-line no-console

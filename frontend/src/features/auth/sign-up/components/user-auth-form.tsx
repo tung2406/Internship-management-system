@@ -20,7 +20,10 @@ import {
 import { Input } from '@/components/ui/input'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { registerApi } from '@/lib/api-client'
-import { getServerErrorMessage } from '@/lib/handle-server-error'
+import {
+  getServerErrorMessage,
+  isServerOrNetworkError,
+} from '@/lib/handle-server-error'
 import { cn } from '@/lib/utils'
 import { NEW_PASSWORD_MIN, todayInVietnam } from '../../validation'
 import { PasswordChecklist } from '../../components/password-checklist'
@@ -89,6 +92,11 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
       })
     },
     onError: error => {
+      if (isServerOrNetworkError(error)) {
+        setServerError(null)
+        toast.error(getSignUpErrorMessage(error))
+        return
+      }
       setServerError(getSignUpErrorMessage(error))
     },
   })
