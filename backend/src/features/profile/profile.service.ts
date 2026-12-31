@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
+import { maskIdentityNumber } from '../../shared/mask-identity-number'
 import type { AuthUser } from '../auth/auth-user'
 import { Account } from '../accounts/entities/account.entity'
 
@@ -46,12 +47,6 @@ interface MentorProfileRow {
   departmentId: number
   departmentCode: string
   departmentName: string
-}
-
-function maskIdentityNumber(value: string | null) {
-  if (!value) return null
-  if (value.length <= 8) return '*'.repeat(value.length)
-  return `${value.slice(0, 4)}${'*'.repeat(value.length - 8)}${value.slice(-4)}`
 }
 
 @Injectable()
