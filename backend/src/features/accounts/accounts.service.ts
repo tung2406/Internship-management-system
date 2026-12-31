@@ -9,13 +9,14 @@ import { ConfigService } from '@nestjs/config'
 import { InjectRepository } from '@nestjs/typeorm'
 import { QueryFailedError, Repository } from 'typeorm'
 import { authFields } from '../../shared/auth-validation'
+import { maskIdentityNumber } from '../../shared/mask-identity-number'
 import { hashPassword } from '../../shared/password'
-import type { RoleName } from '../auth/auth-user'
 import type { LoginSession } from '../auth/entities/login-session.entity'
-import { Account } from './entities/account.entity'
+import type { ManagedRole } from './account-roles'
+import { AccountsRepository } from './accounts.repository'
+import type { ListAccountsDto } from './dto/list-accounts.dto'
+import { Account, AccountStatus } from './entities/account.entity'
 import { Role } from './entities/role.entity'
-
-type CreatableRoleName = Exclude<RoleName, 'QUAN_TRI'>
 
 type AccountInput = {
   email: string
@@ -33,7 +34,36 @@ export class AccountsService implements OnModuleInit {
     @InjectRepository(Account) private readonly accounts: Repository<Account>,
     @InjectRepository(Role) private readonly roles: Repository<Role>,
     private readonly config: ConfigService,
+    private readonly accountsRepository: AccountsRepository,
   ) {}
+
+  async list(query: ListAccountsDto) {
+    const { items, counts } = await this.accountsRepository.findPage(query)
+    const roleCounts: Record<ManagedRole, number> = { HR: 0, MENTOR: 0, THUC_TAP_SINH: 0 }
+    const statusCounts: Record<AccountStatus, number> = { [AccountStatus.Active]: 0, [AccountStatus.Locked]: 0 }
+    let total = 0
+
+    for (const { role, status, count } of counts) {
+      const matchesRole = !query.roles?.length || query.roles.includes(role)
+      const matchesStatus = !query.statuses?.length || query.statuses.includes(status)
+      const size = Number(count)
+      // Mỗi bộ lọc chỉ phụ thuộc vào từ khóa và bộ lọc còn lại.
+      if (matchesStatus) roleCounts[role] += size
+      if (matchesRole) statusCounts[status] += size
+      if (matchesRole && matchesStatus) total += size
+    }
+
+    return {
+      items: items.map(({ id, fullName, email, identityNumber, role, status, createdAt }) => ({
+        id, fullName, email, identityNumber: maskIdentityNumber(identityNumber), role, status, createdAt,
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+      roleCounts,
+      statusCounts,
+    }
+  }
 
   findById(id: number) {
     return this.accounts.findOne({ where: { id }, relations: { role: true } })
@@ -95,7 +125,7 @@ export class AccountsService implements OnModuleInit {
   }
 
   // Tạo tài khoản với vai trò được chọn; hồ sơ nghiệp vụ được xử lý riêng.
-  async createForRole(input: AccountInput, roleName: CreatableRoleName) {
+  async createForRole(input: AccountInput, roleName: ManagedRole) {
     if (input.dateOfBirth != null) {
       const date = authFields.dateOfBirth.safeParse(input.dateOfBirth)
       if (!date.success) throw new BadRequestException(date.error.issues[0].message)

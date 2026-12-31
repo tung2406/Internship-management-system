@@ -1,13 +1,12 @@
 import { IsIn, IsOptional } from 'class-validator'
 import { AuthField } from '../../auth/dto/credentials.dto'
 import { NewAccountDto } from '../../auth/dto/register.dto'
-
-const CREATABLE_ROLES = ['HR', 'MENTOR', 'THUC_TAP_SINH'] as const
+import { MANAGED_ROLES, type ManagedRole } from '../account-roles'
 
 // Admin có thể tạo tài khoản trước khi có đủ thông tin cá nhân.
 export class CreateAccountDto extends NewAccountDto {
-  @IsIn(CREATABLE_ROLES, { message: 'Vai trò phải là HR, MENTOR hoặc THUC_TAP_SINH.' })
-  role!: (typeof CREATABLE_ROLES)[number]
+  @IsIn(MANAGED_ROLES, { message: 'Vai trò phải là HR, MENTOR hoặc THUC_TAP_SINH.' })
+  role!: ManagedRole
 
   @IsOptional()
   @AuthField('phoneNumber')
