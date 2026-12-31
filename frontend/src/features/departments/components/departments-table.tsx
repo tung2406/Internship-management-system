@@ -10,6 +10,7 @@ import {
 import { Building2, Pencil, Trash2 } from 'lucide-react'
 import { DataTablePagination } from '@/components/data-table'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
   Table,
   TableBody,
@@ -132,14 +133,15 @@ export function DepartmentsTable({
           </TableHeader>
           <TableBody>
             {loading ? (
-              <TableRow>
-                <TableCell
-                  colSpan={table.getVisibleLeafColumns().length}
-                  className='h-40 text-center text-muted-foreground'
-                >
-                  Đang tải danh sách phòng ban…
-                </TableCell>
-              </TableRow>
+              Array.from({ length: 5 }).map((_, rowIdx) => (
+                <TableRow key={rowIdx}>
+                  {table.getVisibleLeafColumns().map((col, colIdx) => (
+                    <TableCell key={`${rowIdx}-${col.id}-${colIdx}`}>
+                      <Skeleton className='h-5 w-full' />
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))
             ) : items.length ? (
               table.getRowModel().rows.map(row => (
                 <TableRow key={row.original.id}>

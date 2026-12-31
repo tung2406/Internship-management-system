@@ -1,7 +1,15 @@
+import { createElement } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  createMemoryHistory,
+  createRouter,
+  RouterContextProvider,
+} from '@tanstack/react-router'
 import axios, { AxiosError } from 'axios'
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
 
 const root = resolve(import.meta.dirname, '..')
@@ -46,6 +54,7 @@ test('Private routes restore the target after login and enforce the sidebar role
     ['departments', '/departments', ['QUAN_TRI', 'HR']],
     ['admin/route', '/admin/accounts', ['QUAN_TRI']],
     ['hr/route', '/hr/programs', ['HR']],
+    ['intern/route', '/intern/tasks', ['THUC_TAP_SINH']],
   ]
   for (const [file, href, roles] of routes) {
     const { Route } = await vite.ssrLoadModule(`/src/routes/${file}.tsx`)
@@ -66,6 +75,86 @@ test('Private routes restore the target after login and enforce the sidebar role
   }
 })
 
+test('Landing page shows the account menu only while signed in', async t => {
+  const { routeTree } = await vite.ssrLoadModule('/src/routeTree.gen.ts')
+  const { LandingPage } = await vite.ssrLoadModule(
+    '/src/features/landing/index.tsx'
+  )
+  const { profileQueryKey } = await vite.ssrLoadModule(
+    '/src/features/profile/api.ts'
+  )
+  const client = new QueryClient()
+  client.setQueryData([...profileQueryKey, user.accountNo], {
+    fullName: 'Nguyễn Minh An',
+    email: 'an@example.test',
+  })
+  const router = createRouter({ routeTree, history: createMemoryHistory() })
+  // Server rendering reads the initial Zustand snapshot instead of the live one.
+  const initial = store.getInitialState()
+  const originalAuth = initial.auth
+  t.after(() => {
+    initial.auth = originalAuth
+  })
+  const renderHeader = () => {
+    initial.auth = auth()
+    const html = renderToStaticMarkup(
+      createElement(
+        RouterContextProvider,
+        { router },
+        createElement(
+          QueryClientProvider,
+          { client },
+          createElement(LandingPage)
+        )
+      )
+    )
+    return html.match(/<header.*?<\/header>/s)[0]
+  }
+
+  auth().setAccessToken(renewed)
+  auth().setUser(user)
+  const signedIn = renderHeader()
+  assert.match(signedIn, /aria-haspopup="menu"/)
+  assert.match(signedIn, />MA<\/span>/)
+  assert.match(signedIn, />Nguyễn Minh An<\/span>/)
+  assert.match(signedIn, /an@example\.test/)
+  assert.doesNotMatch(signedIn, /href="\/(sign-in|sign-up|dashboard)"/)
+
+  auth().reset()
+  const guest = renderHeader()
+  assert.match(guest, /href="\/sign-in"/)
+  assert.match(guest, /href="\/sign-up"/)
+  assert.doesNotMatch(
+    guest,
+    /aria-haspopup="menu"|Nguyễn Minh An|an@example\.test/
+  )
+})
+
+test('Sidebar links match registered pages for each role', async () => {
+  const { routeTree } = await vite.ssrLoadModule('/src/routeTree.gen.ts')
+  const { ROLE_NAV_ITEMS } = await vite.ssrLoadModule(
+    '/src/components/layout/data/sidebar-data.ts'
+  )
+  const router = createRouter({ routeTree, history: createMemoryHistory() })
+  assert.deepEqual(ROLE_NAV_ITEMS.intern.map(item => item.to).sort(), [
+    '/dashboard',
+    '/intern/attendance',
+    '/intern/benefits',
+    '/intern/contracts',
+    '/intern/reports',
+    '/intern/schedule',
+    '/intern/tasks',
+  ])
+  for (const [role, items] of Object.entries(ROLE_NAV_ITEMS)) {
+    for (const { to } of items) {
+      if (!to) continue
+      const match = router.matchRoutes(to).at(-1)
+      assert.equal(match.pathname.replace(/\/$/, ''), to, `${role}: ${to}`)
+      assert.ok(router.routesById[match.routeId].options.component, to)
+    }
+  }
+})
+
 function reject(config, status) {
   const data = status === 410 ? { code: 'ACCESS_TOKEN_EXPIRED' } : {}
   throw new AxiosError('Request failed', undefined, config, null, {
@@ -80,8 +169,8 @@ test('Registration requires every field and checks confirmation before step two'
   )
   const form = {
     email: 'intern@example.test',
-    password: '  test password  ',
-    confirmPassword: '  test password  ',
+    password: '  Test password 1!  ',
+    confirmPassword: '  Test password 1!  ',
     hoTen: 'Nguyễn Văn An',
     soDienThoai: '0901234567',
     ngaySinh: '2004-02-29',

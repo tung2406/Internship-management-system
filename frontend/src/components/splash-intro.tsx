@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { BrandLoader } from '@/components/ui/brand-loader'
 import { useTheme } from '@/context/theme-provider'
 import { getUiEffectsPrefs } from '@/lib/ui-effects'
 
@@ -96,16 +97,21 @@ export function SplashIntro() {
 
     logo.animate(
       [
-        { transform: 'scale(0.97)', opacity: 0 },
-        { transform: 'scale(1)', opacity: 1 },
+        { transform: 'translateY(14px) scale(0.88)', opacity: 0, offset: 0 },
+        { transform: 'translateY(-18px) scale(1.16)', opacity: 1, offset: 0.24 },
+        { transform: 'translateY(10px) scale(0.94)', opacity: 1, offset: 0.48 },
+        { transform: 'translateY(-5px) scale(1.04)', opacity: 1, offset: 0.68 },
+        { transform: 'translateY(2px) scale(0.99)', opacity: 1, offset: 0.85 },
+        { transform: 'translateY(0px) scale(1)', opacity: 1, offset: 1 },
       ],
       {
-        duration: 500,
+        duration: 1180,
         easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
         fill: 'forwards',
       }
     )
 
+    // Wait until the single 5-tile flip wave finishes (4 * 75ms + 900ms = 1200ms) before flying
     const startTimer = window.setTimeout(() => {
       if (cancelled) return
 
@@ -200,7 +206,7 @@ export function SplashIntro() {
         if (cancelled) return
         logo.style.visibility = 'hidden'
       }
-    }, 360)
+    }, 1220)
 
     return () => {
       cancelled = true
@@ -281,20 +287,18 @@ export function SplashIntro() {
         </g>
       </svg>
 
-      {/* Solid flying logo matching light/dark contrast */}
+      {/* Solid flying logo matching light/dark contrast, flipping 5 tiles once on reload */}
       <div
         ref={logoRef}
         className='relative flex size-28 items-center justify-center will-change-transform'
         style={{ opacity: 0, transform: 'scale(0.97)' }}
       >
-        <img
-          src={
-            isDark
-              ? '/images/Sub_Edunera_Logo_32_White.svg'
-              : '/images/Sub_Edunera_Logo_32.svg'
+        <BrandLoader
+          decorative
+          once
+          className={
+            isDark ? 'size-full text-white' : 'size-full text-black'
           }
-          alt=''
-          className='size-full object-contain'
         />
       </div>
     </div>

@@ -1,7 +1,8 @@
 import * as React from 'react'
 import { Slot } from '@radix-ui/react-slot'
 import { cva, type VariantProps } from 'class-variance-authority'
-import { Check, Loader2 } from 'lucide-react'
+import { Check } from 'lucide-react'
+import { BrandLoader } from '@/components/ui/brand-loader'
 import { cn } from '@/lib/utils'
 
 const buttonVariants = cva(
@@ -124,7 +125,7 @@ function Button({
       {showSpinner ? (
         loadingText ? (
           <>
-            <Loader2 className='size-4 animate-spin' aria-hidden='true' />
+            <BrandLoader decorative className='size-4' />
             <span>{loadingText}</span>
           </>
         ) : (
@@ -132,10 +133,7 @@ function Button({
             <span className='inline-flex items-center gap-2 opacity-0' aria-hidden='true'>
               {children}
             </span>
-            <Loader2
-              className='absolute size-4 animate-spin'
-              aria-hidden='true'
-            />
+            <BrandLoader decorative className='absolute size-4' />
           </>
         )
       ) : success ? (

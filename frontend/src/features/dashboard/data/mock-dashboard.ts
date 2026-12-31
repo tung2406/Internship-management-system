@@ -1,6 +1,9 @@
 export type DashboardRole = 'intern' | 'mentor' | 'hr' | 'admin'
 
+const reportDeadline = '31/12/2026 • 23:59'
+
 export const INTERN_DASHBOARD = {
+  reportDeadline,
   currentWeek: 4,
   totalWeeks: 12,
   progressPct: 38,
@@ -45,7 +48,7 @@ export const INTERN_DASHBOARD = {
   kpis: [
     { label: 'Hoàn thành lộ trình', value: '38%', sub: 'Tuần 4 / 12' },
     { label: 'Task đang làm', value: '3', sub: '1 task quá hạn / cần sửa' },
-    { label: 'Hạn báo cáo tuần tiếp theo', value: '2 ngày', sub: '31/12/2026 • 23:59' },
+    { label: 'Hạn báo cáo tuần tiếp theo', value: '2 ngày', sub: reportDeadline },
     { label: 'Điểm đánh giá trung bình', value: '8.7 / 10', sub: '+0.4 so với tuần 3' },
   ],
   tasks: [
