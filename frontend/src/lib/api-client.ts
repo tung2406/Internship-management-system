@@ -62,6 +62,32 @@ export async function resetPasswordApi(payload: {
   return res.data
 }
 
+// TODO(backend): contract đề xuất — POST /auth/otp/send và /auth/otp/verify
+export type OtpPurpose = 'register' | 'forgot-password'
+
+export async function sendOtpApi(payload: {
+  email: string
+  purpose: OtpPurpose
+}) {
+  const res = await authClient.post<{ message: string }>(
+    '/auth/otp/send',
+    payload
+  )
+  return res.data
+}
+
+export async function verifyOtpApi(payload: {
+  email: string
+  purpose: OtpPurpose
+  code: string
+}) {
+  const res = await authClient.post<{ message: string }>(
+    '/auth/otp/verify',
+    payload
+  )
+  return res.data
+}
+
 export interface LoginPayload {
   email: string
   password: string
@@ -93,7 +119,7 @@ function requireLogin() {
   useAuthStore.getState().auth.reset()
   // Preserve public routes and the password reset link in the URL fragment.
   if (
-    /^\/(sign-in|sign-up|forgot-password|reset-password)\/?$/.test(
+    /^\/(sign-in|sign-up|forgot-password|reset-password|verify-otp)\/?$/.test(
       window.location.pathname
     )
   )

@@ -19,6 +19,7 @@ import { Route as authForgotPasswordRouteImport } from './routes/(auth)/forgot-p
 import { Route as authResetPasswordRouteImport } from './routes/(auth)/reset-password'
 import { Route as authSignInRouteImport } from './routes/(auth)/sign-in'
 import { Route as authSignUpRouteImport } from './routes/(auth)/sign-up'
+import { Route as authVerifyOtpRouteImport } from './routes/(auth)/verify-otp'
 import { Route as AdminAccountsRouteImport } from './routes/admin/accounts'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as ErrorCodeRouteImport } from './routes/error/$code'
@@ -74,6 +75,11 @@ const authSignUpRoute = authSignUpRouteImport.update({
   path: '/sign-up',
   getParentRoute: () => rootRouteImport,
 } as any)
+const authVerifyOtpRoute = authVerifyOtpRouteImport.update({
+  id: '/(auth)/verify-otp',
+  path: '/verify-otp',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminAccountsRoute = AdminAccountsRouteImport.update({
   id: '/accounts',
   path: '/accounts',
@@ -106,6 +112,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof authResetPasswordRoute
   '/sign-in': typeof authSignInRoute
   '/sign-up': typeof authSignUpRoute
+  '/verify-otp': typeof authVerifyOtpRoute
   '/admin/accounts': typeof AdminAccountsRoute
   '/error/$code': typeof ErrorCodeRoute
   '/hr/programs': typeof HrProgramsRoute
@@ -121,6 +128,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof authResetPasswordRoute
   '/sign-in': typeof authSignInRoute
   '/sign-up': typeof authSignUpRoute
+  '/verify-otp': typeof authVerifyOtpRoute
   '/admin/accounts': typeof AdminAccountsRoute
   '/error/$code': typeof ErrorCodeRoute
   '/hr/programs': typeof HrProgramsRoute
@@ -138,6 +146,7 @@ export interface FileRoutesById {
   '/(auth)/reset-password': typeof authResetPasswordRoute
   '/(auth)/sign-in': typeof authSignInRoute
   '/(auth)/sign-up': typeof authSignUpRoute
+  '/(auth)/verify-otp': typeof authVerifyOtpRoute
   '/admin/accounts': typeof AdminAccountsRoute
   '/error/$code': typeof ErrorCodeRoute
   '/hr/programs': typeof HrProgramsRoute
@@ -156,6 +165,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/sign-in'
     | '/sign-up'
+    | '/verify-otp'
     | '/admin/accounts'
     | '/error/$code'
     | '/hr/programs'
@@ -171,6 +181,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/sign-in'
     | '/sign-up'
+    | '/verify-otp'
     | '/admin/accounts'
     | '/error/$code'
     | '/hr/programs'
@@ -187,6 +198,7 @@ export interface FileRouteTypes {
     | '/(auth)/reset-password'
     | '/(auth)/sign-in'
     | '/(auth)/sign-up'
+    | '/(auth)/verify-otp'
     | '/admin/accounts'
     | '/error/$code'
     | '/hr/programs'
@@ -204,6 +216,7 @@ export interface RootRouteChildren {
   authResetPasswordRoute: typeof authResetPasswordRoute
   authSignInRoute: typeof authSignInRoute
   authSignUpRoute: typeof authSignUpRoute
+  authVerifyOtpRoute: typeof authVerifyOtpRoute
   ErrorCodeRoute: typeof ErrorCodeRoute
 }
 
@@ -277,6 +290,13 @@ declare module '@tanstack/react-router' {
       path: '/sign-up'
       fullPath: '/sign-up'
       preLoaderRoute: typeof authSignUpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(auth)/verify-otp': {
+      id: '/(auth)/verify-otp'
+      path: '/verify-otp'
+      fullPath: '/verify-otp'
+      preLoaderRoute: typeof authVerifyOtpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/accounts': {
@@ -356,6 +376,7 @@ const rootRouteChildren: RootRouteChildren = {
   authResetPasswordRoute: authResetPasswordRoute,
   authSignInRoute: authSignInRoute,
   authSignUpRoute: authSignUpRoute,
+  authVerifyOtpRoute: authVerifyOtpRoute,
   ErrorCodeRoute: ErrorCodeRoute,
 }
 export const routeTree = rootRouteImport
