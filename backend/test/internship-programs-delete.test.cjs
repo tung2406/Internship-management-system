@@ -50,8 +50,8 @@ test('remove returns 404 without deleting when the program does not exist', asyn
   assert.equal(repository.delete.mock.callCount(), 0)
 })
 
-test('remove blocks started and ended programs before attempting deletion', async context => {
-  for (const status of ['BAT_DAU', 'DA_KET_THUC']) {
+test('remove blocks started, ended and cancelled programs before attempting deletion', async context => {
+  for (const status of ['BAT_DAU', 'DA_KET_THUC', 'HUY']) {
     const { service, repository } = setup(context, status)
     await assert.rejects(service.remove(12), error => error.getStatus() === 409)
     assert.equal(repository.delete.mock.callCount(), 0)
