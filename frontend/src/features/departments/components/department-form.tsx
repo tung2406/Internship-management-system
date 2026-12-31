@@ -31,6 +31,7 @@ import {
   saveDepartment,
   type Department,
 } from '../api'
+import { isServerOrNetworkError } from '@/lib/handle-server-error'
 
 const schema = z.object({
   code: z
@@ -75,6 +76,10 @@ export function DepartmentForm({
       onClose()
     },
     onError: (error: unknown) => {
+      if (isServerOrNetworkError(error)) {
+        toast.error(departmentError(error))
+        return
+      }
       if (error instanceof AxiosError) {
         const errors: unknown = error.response?.data?.errors
         if (errors && typeof errors === 'object') {
@@ -173,7 +178,7 @@ export function DepartmentForm({
                 )}
               />
             </fieldset>
-            {save.isError && (
+            {save.isError && !isServerOrNetworkError(save.error) && (
               <Alert variant='destructive'>
                 <AlertDescription>
                   {departmentError(save.error)}

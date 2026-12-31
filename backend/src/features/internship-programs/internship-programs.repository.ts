@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Repository } from 'typeorm'
+import { type EntityManager, Repository } from 'typeorm'
 import { Department } from '../departments/entities/department.entity'
 import { InternshipProgram, InternshipProgramStatus } from './entities/internship-program.entity'
 
@@ -31,6 +31,16 @@ export class InternshipProgramsRepository {
   constructor(
     @InjectRepository(InternshipProgram) private readonly programs: Repository<InternshipProgram>,
   ) {}
+
+  async countApprovedStudents(manager: EntityManager, programId: number): Promise<number> {
+    const row = await manager.createQueryBuilder()
+      .select('COUNT(DISTINCT application.id_thuc_tap_sinh)', 'total')
+      .from('ho_so', 'application')
+      .where('application.id_chuong_trinh = :programId', { programId })
+      .andWhere('application.trang_thai = :approved', { approved: 'DA_DUYET' })
+      .getRawOne<{ total: number | string }>()
+    return Number(row?.total ?? 0)
+  }
 
   async findPage({ q, statuses, departmentIds, page, pageSize }: InternshipProgramListCriteria) {
     const query = this.programs.createQueryBuilder('program')

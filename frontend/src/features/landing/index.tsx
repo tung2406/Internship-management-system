@@ -1,5 +1,5 @@
-import { Link } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import {
   ArrowRight,
   Code2,
@@ -9,9 +9,12 @@ import {
   Star,
 } from 'lucide-react'
 import { Main } from '@/components/layout/main'
+import { ProfileDropdown } from '@/components/profile-dropdown'
 import { ThemeSwitch } from '@/components/theme-switch'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { cn } from '@/lib/utils'
+import { useAuthStore } from '@/stores/auth-store'
 
 const PROGRAMS = [
   {
@@ -84,9 +87,7 @@ function HeroShowcase() {
         src='/images/hero-mentor.png'
         alt='Cố vấn thực tập Edunera'
         className={`pointer-events-none -mb-12 h-[420px] w-auto max-w-none object-contain object-bottom transition-all duration-700 select-none sm:-mb-16 sm:h-[520px] lg:-mb-20 lg:h-[580px] ${
-          activeSlide === 0
-            ? 'scale-100 opacity-100'
-            : 'scale-[0.98] opacity-0'
+          activeSlide === 0 ? 'scale-100 opacity-100' : 'scale-[0.98] opacity-0'
         }`}
       />
 
@@ -158,11 +159,11 @@ function HeroShowcase() {
           {/* Speech cloud tail dots pointing left toward his head */}
           <span
             aria-hidden='true'
-            className='absolute -bottom-2 -start-3 size-4 rounded-full border-2 border-brand bg-card'
+            className='absolute -start-3 -bottom-2 size-4 rounded-full border-2 border-brand bg-card'
           />
           <span
             aria-hidden='true'
-            className='absolute -bottom-5 -start-6 size-2.5 rounded-full border-2 border-brand bg-card'
+            className='absolute -start-6 -bottom-5 size-2.5 rounded-full border-2 border-brand bg-card'
           />
         </div>
       </div>
@@ -171,13 +172,18 @@ function HeroShowcase() {
 }
 
 export function LandingPage() {
+  const isSignedIn = useAuthStore(s => Boolean(s.auth.accessToken))
+
   return (
     <div className='flex min-h-svh flex-col bg-background text-foreground'>
       {/* Top White Section (Header + Hero) */}
       <div className='relative overflow-x-clip bg-background'>
         <header className='sticky top-0 z-40 border-b border-border/60 bg-background/90 backdrop-blur-sm'>
-          <div className='mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6'>
-            <div data-brand-logo className='flex items-center'>
+          <div className='mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:px-6'>
+            <div
+              data-brand-logo
+              className='flex max-w-[30vw] min-w-0 items-center'
+            >
               <img
                 src='/images/Simp_Edunera_Logo_256.svg'
                 alt='Edunera'
@@ -190,17 +196,28 @@ export function LandingPage() {
               />
             </div>
 
-            <div className='flex items-center gap-2'>
+            <div
+              className={cn(
+                'flex items-center gap-2',
+                isSignedIn ? 'min-w-0' : 'shrink-0'
+              )}
+            >
               <ThemeSwitch />
-              <Button variant='ghost' asChild>
-                <Link to='/sign-in'>Đăng nhập</Link>
-              </Button>
-              <Button
-                className='bg-brand-strong text-brand-foreground hover:bg-brand-strong-hover'
-                asChild
-              >
-                <Link to='/sign-up'>Đăng ký</Link>
-              </Button>
+              {isSignedIn ? (
+                <ProfileDropdown variant='landing' />
+              ) : (
+                <>
+                  <Button variant='ghost' className='max-sm:px-2' asChild>
+                    <Link to='/sign-in'>Đăng nhập</Link>
+                  </Button>
+                  <Button
+                    className='bg-brand-strong text-brand-foreground hover:bg-brand-strong-hover max-sm:px-2'
+                    asChild
+                  >
+                    <Link to='/sign-up'>Đăng ký</Link>
+                  </Button>
+                </>
+              )}
             </div>
           </div>
         </header>

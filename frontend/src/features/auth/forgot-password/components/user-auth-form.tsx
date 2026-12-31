@@ -15,7 +15,11 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { forgotPasswordApi } from '@/lib/api-client'
-import { getServerErrorMessage } from '@/lib/handle-server-error'
+import { toast } from 'sonner'
+import {
+  getServerErrorMessage,
+  isServerOrNetworkError,
+} from '@/lib/handle-server-error'
 import {
   forgotPasswordSchema,
   type ForgotPasswordFormValues,
@@ -37,6 +41,11 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
 
   const { mutate, isPending, data, error } = useMutation({
     mutationFn: forgotPasswordApi,
+    onError: err => {
+      if (isServerOrNetworkError(err)) {
+        toast.error(getServerErrorMessage(err))
+      }
+    },
   })
 
   if (data) {
@@ -82,7 +91,7 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
         className='grid gap-4'
         noValidate
       >
-        {error && (
+        {error && !isServerOrNetworkError(error) && (
           <Alert variant='destructive'>
             <AlertCircle className='size-4' />
             <AlertDescription>{getServerErrorMessage(error)}</AlertDescription>

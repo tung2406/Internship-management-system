@@ -5,6 +5,7 @@ export enum InternshipProgramStatus {
   Receiving = 'TIEP_NHAN',
   Started = 'BAT_DAU',
   Ended = 'DA_KET_THUC',
+  Cancelled = 'HUY',
 }
 
 @Entity('chuong_trinh_thuc_tap')

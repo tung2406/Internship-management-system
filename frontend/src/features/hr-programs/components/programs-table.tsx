@@ -8,7 +8,9 @@ import {
   useReactTable,
 } from '@tanstack/react-table'
 import {
+  ArrowRightLeft,
   MoreHorizontal,
+  Pencil,
   Search as SearchIcon,
   Trash2,
   Users,
@@ -45,7 +47,9 @@ import type { Department } from '@/features/departments/api'
 import {
   PROGRAM_STATUS_BADGE_CLASS,
   PROGRAM_STATUS_LABELS,
+  PROGRAM_STATUS_TRANSITIONS,
   canDeleteProgram,
+  canEditProgram,
   type InternshipProgramItem,
   type ProgramStatus,
 } from '../api'
@@ -73,6 +77,11 @@ type ProgramsTableProps = {
   departments: Department[]
   onResetFilters: () => void
   onSelect: (program: InternshipProgramItem) => void
+  onEdit: (program: InternshipProgramItem) => void
+  onChangeStatus: (
+    program: InternshipProgramItem,
+    nextStatus: ProgramStatus
+  ) => void
   onDelete: (program: InternshipProgramItem) => void
 }
 
@@ -81,6 +90,7 @@ const ALL_STATUSES: ProgramStatus[] = [
   'TIEP_NHAN',
   'BAT_DAU',
   'DA_KET_THUC',
+  'HUY',
 ]
 
 export function ProgramsTable({
@@ -99,6 +109,8 @@ export function ProgramsTable({
   departments,
   onResetFilters,
   onSelect,
+  onEdit,
+  onChangeStatus,
   onDelete,
 }: ProgramsTableProps) {
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({})
@@ -214,7 +226,9 @@ export function ProgramsTable({
         header: 'Thao tác',
         cell: ({ row }) => {
           const item = row.original
+          const editable = canEditProgram(item.status)
           const deletable = canDeleteProgram(item.status)
+          const nextStatuses = PROGRAM_STATUS_TRANSITIONS[item.status]
           return (
             <div
               className='flex items-center'
@@ -231,11 +245,39 @@ export function ProgramsTable({
                     <MoreHorizontal className='size-4' />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align='end' className='w-56'>
+                <DropdownMenuContent align='end' className='w-60'>
                   <DropdownMenuItem onClick={() => onSelect(item)}>
                     <Users className='size-4' />
                     Xem TTS đăng ký
                   </DropdownMenuItem>
+                  <DropdownMenuItem
+                    disabled={!editable}
+                    onClick={() => {
+                      if (editable) onEdit(item)
+                    }}
+                  >
+                    <Pencil className='size-4' />
+                    {editable ? 'Chỉnh sửa' : 'Không thể sửa'}
+                  </DropdownMenuItem>
+                  {nextStatuses.length > 0 && (
+                    <>
+                      <DropdownMenuSeparator />
+                      {nextStatuses.map(nextStatus => (
+                        <DropdownMenuItem
+                          key={nextStatus}
+                          className={
+                            nextStatus === 'HUY'
+                              ? 'text-destructive focus:text-destructive'
+                              : undefined
+                          }
+                          onClick={() => onChangeStatus(item, nextStatus)}
+                        >
+                          <ArrowRightLeft className='size-4' />
+                          Chuyển sang {PROGRAM_STATUS_LABELS[nextStatus]}
+                        </DropdownMenuItem>
+                      ))}
+                    </>
+                  )}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     disabled={!deletable}
@@ -257,7 +299,7 @@ export function ProgramsTable({
         enableHiding: false,
       },
     ],
-    [onSelect, onDelete]
+    [onSelect, onEdit, onChangeStatus, onDelete]
   )
 
   const pageCount = Math.max(1, Math.ceil(total / pagination.pageSize))

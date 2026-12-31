@@ -1,10 +1,11 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Query, UseGuards } from '@nestjs/common'
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query, UseGuards } from '@nestjs/common'
 import { Roles } from '../auth/decorators/roles.decorator'
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
 import { RolesGuard } from '../auth/guards/roles.guard'
 import { CreateInternshipProgramDto } from './dto/create-internship-program.dto'
 import { InternshipProgramIdDto } from './dto/internship-program-id.dto'
 import { ListInternshipProgramsDto } from './dto/list-internship-programs.dto'
+import { UpdateInternshipProgramDto } from './dto/update-internship-program.dto'
 import { InternshipProgramsService } from './internship-programs.service'
 
 @Controller('internship-programs')
@@ -21,6 +22,11 @@ export class InternshipProgramsController {
   @Post()
   create(@Body() input: CreateInternshipProgramDto) {
     return this.programs.create(input)
+  }
+
+  @Patch(':id')
+  update(@Param() { id }: InternshipProgramIdDto, @Body() input: UpdateInternshipProgramDto) {
+    return this.programs.update(id, input)
   }
 
   @Delete(':id')

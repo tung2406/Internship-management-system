@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import type { PaginationState } from '@tanstack/react-table'
 import { AlertCircle, Plus, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
@@ -16,17 +17,21 @@ import {
   listDepartments,
 } from '@/features/departments/api'
 import {
+  PROGRAM_STATUS_LABELS,
   createInternshipProgram,
   deleteInternshipProgram,
   internshipProgramsQueryKey,
   listInternshipPrograms,
   programError,
+  updateInternshipProgram,
   type CreateInternshipProgramInput,
   type InternshipProgramItem,
   type ProgramStatus,
+  type UpdateInternshipProgramInput,
 } from './api'
 import { ProgramApplicantsSheet } from './components/program-applicants-sheet'
 import { ProgramFormDialog } from './components/program-form-dialog'
+import { ProgramUpdateConfirmDialog } from './components/program-update-confirm-dialog'
 import { ProgramsTable } from './components/programs-table'
 import {
   APPLICANT_STATUS_LABELS,
@@ -37,6 +42,9 @@ import {
 
 export function HrProgramsPage() {
   const queryClient = useQueryClient()
+  const { create: shouldOpenCreate } = useSearch({ from: '/hr/programs' })
+  const navigate = useNavigate({ from: '/hr/programs' })
+
   const [searchKeyword, setSearchKeyword] = useState('')
   const [appliedSearch, setAppliedSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<ProgramStatus | 'ALL'>('ALL')
@@ -48,11 +56,22 @@ export function HrProgramsPage() {
     pageSize: 10,
   })
 
-  const [dialogOpen, setDialogOpen] = useState(false)
+  const [dialogOpen, setDialogOpen] = useState(Boolean(shouldOpenCreate))
+  const [editing, setEditing] = useState<InternshipProgramItem | null>(null)
+  const [statusChange, setStatusChange] = useState<{
+    program: InternshipProgramItem
+    nextStatus: ProgramStatus
+  } | null>(null)
   const [deleting, setDeleting] = useState<InternshipProgramItem | null>(null)
   const [selectedProgramId, setSelectedProgramId] = useState<number | null>(
     null
   )
+
+  useEffect(() => {
+    if (shouldOpenCreate) {
+      void navigate({ search: {}, replace: true })
+    }
+  }, [shouldOpenCreate, navigate])
 
   // shortcut: danh sách hồ sơ đăng ký vẫn dùng mock vì BE chưa có API liệt kê/duyệt hồ sơ
   const [applicants, setApplicants] =
@@ -91,6 +110,31 @@ export function HrProgramsPage() {
         queryKey: internshipProgramsQueryKey,
       })
       toast.success(`Đã tạo chương trình ${input.code}.`)
+    },
+  })
+
+  const updateMutation = useMutation({
+    mutationFn: ({
+      id,
+      input,
+    }: {
+      id: number
+      input: UpdateInternshipProgramInput
+    }) => updateInternshipProgram(id, input),
+    onSuccess: async (_updated, variables) => {
+      await queryClient.invalidateQueries({
+        queryKey: internshipProgramsQueryKey,
+      })
+      if (variables.input.status && Object.keys(variables.input).length === 1) {
+        toast.success(
+          `Đã chuyển trạng thái sang "${PROGRAM_STATUS_LABELS[variables.input.status]}".`
+        )
+      } else {
+        toast.success('Đã cập nhật chương trình thực tập.')
+      }
+    },
+    onError: error => {
+      toast.error(programError(error))
     },
   })
 
@@ -138,8 +182,45 @@ export function HrProgramsPage() {
     [applicants, selectedProgramId]
   )
 
+  const openCreate = () => {
+    setEditing(null)
+    setDialogOpen(true)
+  }
+
+  const openEdit = (program: InternshipProgramItem) => {
+    setEditing(program)
+    setDialogOpen(true)
+  }
+
   const handleCreateSubmit = async (input: CreateInternshipProgramInput) => {
     await createMutation.mutateAsync(input)
+  }
+
+  const handleUpdateSubmit = async (
+    id: number,
+    input: UpdateInternshipProgramInput
+  ) => {
+    await updateMutation.mutateAsync({ id, input })
+  }
+
+  const handleChangeStatus = (
+    program: InternshipProgramItem,
+    nextStatus: ProgramStatus
+  ) => {
+    setStatusChange({ program, nextStatus })
+  }
+
+  const handleConfirmStatusChange = async () => {
+    if (!statusChange) return
+    try {
+      await updateMutation.mutateAsync({
+        id: statusChange.program.id,
+        input: { status: statusChange.nextStatus },
+      })
+      setStatusChange(null)
+    } catch {
+      setStatusChange(null)
+    }
   }
 
   const handleUpdateApplicantStatus = (
@@ -201,13 +282,13 @@ export function HrProgramsPage() {
               Chương trình thực tập
             </h1>
             <p className='mt-1 text-sm text-muted-foreground'>
-              Quản lý danh sách, tạo mới và xóa chương trình thực tập theo dữ
-              liệu hệ thống.
+              Quản lý danh sách, tạo mới, chỉnh sửa và xóa chương trình thực tập
+              theo dữ liệu hệ thống.
             </p>
           </div>
 
           <Button
-            onClick={() => setDialogOpen(true)}
+            onClick={openCreate}
             className='w-fit gap-2 bg-brand-strong text-brand-foreground hover:bg-brand-strong-hover'
           >
             <Plus className='size-4' />
@@ -265,6 +346,8 @@ export function HrProgramsPage() {
             departments={departments}
             onResetFilters={handleResetFilters}
             onSelect={program => setSelectedProgramId(program.id)}
+            onEdit={openEdit}
+            onChangeStatus={handleChangeStatus}
             onDelete={setDeleting}
           />
         </div>
@@ -282,12 +365,28 @@ export function HrProgramsPage() {
       />
 
       <ProgramFormDialog
-        key={`create-${dialogOpen}`}
+        key={editing ? `edit-${editing.id}-${dialogOpen}` : `create-${dialogOpen}`}
         open={dialogOpen}
-        onOpenChange={setDialogOpen}
+        onOpenChange={open => {
+          setDialogOpen(open)
+          if (!open) setEditing(null)
+        }}
+        program={editing}
         departments={departments}
         loadingDepartments={departmentsQuery.isLoading}
-        onSubmit={handleCreateSubmit}
+        onCreate={handleCreateSubmit}
+        onUpdate={handleUpdateSubmit}
+      />
+
+      <ProgramUpdateConfirmDialog
+        open={Boolean(statusChange)}
+        onOpenChange={open => {
+          if (!open && !updateMutation.isPending) setStatusChange(null)
+        }}
+        program={statusChange?.program ?? null}
+        changes={statusChange ? { status: statusChange.nextStatus } : null}
+        loading={updateMutation.isPending}
+        onConfirm={handleConfirmStatusChange}
       />
 
       <ConfirmDialog

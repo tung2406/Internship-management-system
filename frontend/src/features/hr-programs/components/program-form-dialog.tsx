@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { AlertCircle } from 'lucide-react'
+import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -21,20 +22,29 @@ import {
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import type { Department } from '@/features/departments/api'
+import { isServerOrNetworkError } from '@/lib/handle-server-error'
 import {
   PROGRAM_STATUS_LABELS,
+  PROGRAM_STATUS_TRANSITIONS,
   extractProgramFieldErrors,
+  isProgramLockedAfterStart,
   programError,
   type CreateInternshipProgramInput,
   type CreateProgramStatus,
+  type InternshipProgramItem,
+  type ProgramStatus,
+  type UpdateInternshipProgramInput,
 } from '../api'
+import { ProgramUpdateConfirmDialog } from './program-update-confirm-dialog'
 
 type ProgramFormDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
+  program?: InternshipProgramItem | null
   departments: Department[]
   loadingDepartments: boolean
-  onSubmit: (input: CreateInternshipProgramInput) => Promise<void>
+  onCreate: (input: CreateInternshipProgramInput) => Promise<void>
+  onUpdate: (id: number, input: UpdateInternshipProgramInput) => Promise<void>
 }
 
 type FormErrors = {
@@ -44,10 +54,18 @@ type FormErrors = {
   studentCapacity?: string
   startDate?: string
   endDate?: string
+  status?: string
   form?: string
 }
 
 const CREATE_STATUS_OPTIONS: CreateProgramStatus[] = ['NHAP', 'TIEP_NHAN']
+
+function formatDateVN(value: string | null | undefined): string {
+  if (!value) return 'Chưa đặt'
+  const parts = value.split('-')
+  if (parts.length !== 3) return value
+  return `${parts[2]}/${parts[1]}/${parts[0]}`
+}
 
 function getVietnamToday(): string {
   const formatter = new Intl.DateTimeFormat('en-CA', {
@@ -65,22 +83,41 @@ function getVietnamToday(): string {
 export function ProgramFormDialog({
   open,
   onOpenChange,
+  program = null,
   departments,
   loadingDepartments,
-  onSubmit,
+  onCreate,
+  onUpdate,
 }: ProgramFormDialogProps) {
-  const [code, setCode] = useState('')
-  const [name, setName] = useState('')
+  const isEditing = Boolean(program)
+  const lockedAfterStart = program
+    ? isProgramLockedAfterStart(program.status)
+    : false
+
+  const statusOptions: ProgramStatus[] = program
+    ? [program.status, ...PROGRAM_STATUS_TRANSITIONS[program.status]]
+    : CREATE_STATUS_OPTIONS
+
+  const [code, setCode] = useState(program?.code ?? '')
+  const [name, setName] = useState(program?.name ?? '')
   const [departmentId, setDepartmentId] = useState<string>(
-    departments[0] ? String(departments[0].id) : ''
+    program
+      ? String(program.departmentId)
+      : departments[0]
+        ? String(departments[0].id)
+        : ''
   )
-  const [studentCapacity, setStudentCapacity] = useState<string>('10')
-  const [status, setStatus] = useState<CreateProgramStatus>('NHAP')
-  const [startDate, setStartDate] = useState('')
-  const [endDate, setEndDate] = useState('')
-  const [description, setDescription] = useState('')
+  const [studentCapacity, setStudentCapacity] = useState<string>(
+    String(program?.studentCapacity ?? 10)
+  )
+  const [status, setStatus] = useState<ProgramStatus>(program?.status ?? 'NHAP')
+  const [startDate, setStartDate] = useState(program?.startDate ?? '')
+  const [endDate, setEndDate] = useState(program?.endDate ?? '')
+  const [description, setDescription] = useState(program?.description ?? '')
   const [errors, setErrors] = useState<FormErrors>({})
   const [submitting, setSubmitting] = useState(false)
+  const [pendingUpdate, setPendingUpdate] =
+    useState<UpdateInternshipProgramInput | null>(null)
 
   const effectiveDepartmentId =
     departmentId || (departments[0] ? String(departments[0].id) : '')
@@ -89,6 +126,7 @@ export function ProgramFormDialog({
     event.preventDefault()
     const trimmedCode = code.trim().toUpperCase()
     const trimmedName = name.trim()
+    const trimmedDesc = description.trim() || null
     const depId = Number(effectiveDepartmentId)
     const capacityNum = Number(studentCapacity)
     const today = getVietnamToday()
@@ -106,24 +144,31 @@ export function ProgramFormDialog({
       nextErrors.name = 'Tên chương trình tối đa 200 ký tự.'
     }
 
-    if (!Number.isInteger(depId) || depId < 1) {
-      nextErrors.departmentId = 'Vui lòng chọn phòng ban.'
-    }
+    if (!lockedAfterStart) {
+      if (!Number.isInteger(depId) || depId < 1) {
+        nextErrors.departmentId = 'Vui lòng chọn phòng ban.'
+      }
 
-    if (!Number.isInteger(capacityNum) || capacityNum < 1) {
-      nextErrors.studentCapacity = 'Chỉ tiêu phải là số nguyên >= 1.'
-    }
+      if (!Number.isInteger(capacityNum) || capacityNum < 1) {
+        nextErrors.studentCapacity = 'Chỉ tiêu phải là số nguyên >= 1.'
+      } else if (program && capacityNum < program.enrolledCount) {
+        nextErrors.studentCapacity = `Chỉ tiêu không được nhỏ hơn số TTS đã duyệt (${program.enrolledCount}).`
+      }
 
-    if (!startDate) {
-      nextErrors.startDate = 'Vui lòng chọn ngày bắt đầu.'
-    } else if (startDate < today) {
-      nextErrors.startDate = 'Ngày bắt đầu phải từ hôm nay trở đi.'
-    }
+      if (!startDate) {
+        nextErrors.startDate = 'Vui lòng chọn ngày bắt đầu.'
+      } else if (
+        (!program || startDate !== program.startDate) &&
+        startDate < today
+      ) {
+        nextErrors.startDate = 'Ngày bắt đầu phải từ hôm nay trở đi.'
+      }
 
-    if (!endDate) {
-      nextErrors.endDate = 'Vui lòng chọn ngày kết thúc.'
-    } else if (startDate && endDate <= startDate) {
-      nextErrors.endDate = 'Ngày kết thúc phải sau ngày bắt đầu.'
+      if (!endDate) {
+        nextErrors.endDate = 'Vui lòng chọn ngày kết thúc.'
+      } else if (startDate && endDate <= startDate) {
+        nextErrors.endDate = 'Ngày kết thúc phải sau ngày bắt đầu.'
+      }
     }
 
     if (Object.keys(nextErrors).length > 0) {
@@ -134,18 +179,47 @@ export function ProgramFormDialog({
     setErrors({})
     setSubmitting(true)
     try {
-      await onSubmit({
-        code: trimmedCode,
-        name: trimmedName,
-        departmentId: depId,
-        studentCapacity: capacityNum,
-        status,
-        startDate,
-        endDate,
-        description: description.trim() || null,
-      })
+      if (program) {
+        const changes: UpdateInternshipProgramInput = {}
+        if (trimmedCode !== program.code) changes.code = trimmedCode
+        if (trimmedName !== program.name) changes.name = trimmedName
+        if (trimmedDesc !== (program.description ?? null)) {
+          changes.description = trimmedDesc
+        }
+        if (status !== program.status) changes.status = status
+        if (!lockedAfterStart) {
+          if (depId !== program.departmentId) changes.departmentId = depId
+          if (capacityNum !== program.studentCapacity) {
+            changes.studentCapacity = capacityNum
+          }
+          if (startDate !== program.startDate) changes.startDate = startDate
+          if (endDate !== program.endDate) changes.endDate = endDate
+        }
+        if (Object.keys(changes).length === 0) {
+          onOpenChange(false)
+          return
+        }
+        setSubmitting(false)
+        setPendingUpdate(changes)
+        return
+      } else {
+        await onCreate({
+          code: trimmedCode,
+          name: trimmedName,
+          departmentId: depId,
+          studentCapacity: capacityNum,
+          status: status as CreateProgramStatus,
+          startDate,
+          endDate,
+          description: trimmedDesc,
+        })
+      }
       onOpenChange(false)
     } catch (error) {
+      if (isServerOrNetworkError(error)) {
+        toast.error(programError(error))
+        return
+      }
       const fieldErrors = extractProgramFieldErrors(error)
       setErrors({
         code: fieldErrors.code,
@@ -154,6 +228,39 @@ export function ProgramFormDialog({
         studentCapacity: fieldErrors.studentCapacity,
         startDate: fieldErrors.startDate,
         endDate: fieldErrors.endDate,
+        status: fieldErrors.status,
+        form:
+          Object.keys(fieldErrors).length === 0
+            ? programError(error)
+            : undefined,
+      })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleConfirmUpdate = async () => {
+    if (!program || !pendingUpdate) return
+    setSubmitting(true)
+    try {
+      await onUpdate(program.id, pendingUpdate)
+      setPendingUpdate(null)
+      onOpenChange(false)
+    } catch (error) {
+      setPendingUpdate(null)
+      if (isServerOrNetworkError(error)) {
+        toast.error(programError(error))
+        return
+      }
+      const fieldErrors = extractProgramFieldErrors(error)
+      setErrors({
+        code: fieldErrors.code,
+        name: fieldErrors.name,
+        departmentId: fieldErrors.departmentId,
+        studentCapacity: fieldErrors.studentCapacity,
+        startDate: fieldErrors.startDate,
+        endDate: fieldErrors.endDate,
+        status: fieldErrors.status,
         form:
           Object.keys(fieldErrors).length === 0
             ? programError(error)
@@ -165,12 +272,17 @@ export function ProgramFormDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className='sm:max-w-lg'>
         <DialogHeader>
-          <DialogTitle>Tạo chương trình mới</DialogTitle>
+          <DialogTitle>
+            {isEditing ? 'Chỉnh sửa chương trình' : 'Tạo chương trình mới'}
+          </DialogTitle>
           <DialogDescription>
-            Thiết lập thông tin, phòng ban, chỉ tiêu và thời gian thực tập.
+            {lockedAfterStart
+              ? 'Chương trình đã bắt đầu — phòng ban, chỉ tiêu và thời gian đã được khóa.'
+              : 'Thiết lập thông tin, phòng ban, chỉ tiêu và thời gian thực tập.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -199,8 +311,15 @@ export function ProgramFormDialog({
                     setErrors(prev => ({ ...prev, code: undefined }))
                 }}
               />
-              {errors.code && (
+              {errors.code ? (
                 <p className='text-xs text-destructive'>{errors.code}</p>
+              ) : (
+                program &&
+                code.trim().toUpperCase() !== program.code && (
+                  <p className='text-xs text-destructive'>
+                    Gốc: {program.code}
+                  </p>
+                )
               )}
             </div>
 
@@ -211,7 +330,8 @@ export function ProgramFormDialog({
               <Input
                 id='program-capacity'
                 type='number'
-                min={1}
+                min={program ? Math.max(1, program.enrolledCount) : 1}
+                disabled={lockedAfterStart}
                 value={studentCapacity}
                 aria-invalid={Boolean(errors.studentCapacity)}
                 onChange={e => {
@@ -220,10 +340,17 @@ export function ProgramFormDialog({
                     setErrors(prev => ({ ...prev, studentCapacity: undefined }))
                 }}
               />
-              {errors.studentCapacity && (
+              {errors.studentCapacity ? (
                 <p className='text-xs text-destructive'>
                   {errors.studentCapacity}
                 </p>
+              ) : (
+                program &&
+                Number(studentCapacity) !== program.studentCapacity && (
+                  <p className='text-xs text-destructive'>
+                    Gốc: {program.studentCapacity}
+                  </p>
+                )
               )}
             </div>
           </div>
@@ -244,8 +371,13 @@ export function ProgramFormDialog({
                   setErrors(prev => ({ ...prev, name: undefined }))
               }}
             />
-            {errors.name && (
+            {errors.name ? (
               <p className='text-xs text-destructive'>{errors.name}</p>
+            ) : (
+              program &&
+              name.trim() !== program.name && (
+                <p className='text-xs text-destructive'>Gốc: {program.name}</p>
+              )
             )}
           </div>
 
@@ -256,7 +388,11 @@ export function ProgramFormDialog({
               </Label>
               <Select
                 value={effectiveDepartmentId}
-                disabled={loadingDepartments || departments.length === 0}
+                disabled={
+                  lockedAfterStart ||
+                  loadingDepartments ||
+                  departments.length === 0
+                }
                 onValueChange={val => {
                   setDepartmentId(val)
                   if (errors.departmentId)
@@ -284,10 +420,17 @@ export function ProgramFormDialog({
                   ))}
                 </SelectContent>
               </Select>
-              {errors.departmentId && (
+              {errors.departmentId ? (
                 <p className='text-xs text-destructive'>
                   {errors.departmentId}
                 </p>
+              ) : (
+                program &&
+                Number(effectiveDepartmentId) !== program.departmentId && (
+                  <p className='text-xs text-destructive'>
+                    Gốc: {program.departmentName}
+                  </p>
+                )
               )}
             </div>
 
@@ -295,19 +438,37 @@ export function ProgramFormDialog({
               <Label htmlFor='program-status'>Trạng thái</Label>
               <Select
                 value={status}
-                onValueChange={val => setStatus(val as CreateProgramStatus)}
+                onValueChange={val => {
+                  setStatus(val as ProgramStatus)
+                  if (errors.status)
+                    setErrors(prev => ({ ...prev, status: undefined }))
+                }}
               >
-                <SelectTrigger id='program-status' className='w-full'>
+                <SelectTrigger
+                  id='program-status'
+                  className='w-full'
+                  aria-invalid={Boolean(errors.status)}
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {CREATE_STATUS_OPTIONS.map(item => (
+                  {statusOptions.map(item => (
                     <SelectItem key={item} value={item}>
                       {PROGRAM_STATUS_LABELS[item]}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              {errors.status ? (
+                <p className='text-xs text-destructive'>{errors.status}</p>
+              ) : (
+                program &&
+                status !== program.status && (
+                  <p className='text-xs text-destructive'>
+                    Gốc: {PROGRAM_STATUS_LABELS[program.status]}
+                  </p>
+                )
+              )}
             </div>
           </div>
 
@@ -319,6 +480,7 @@ export function ProgramFormDialog({
               <Input
                 id='program-start-date'
                 type='date'
+                disabled={lockedAfterStart}
                 value={startDate}
                 aria-invalid={Boolean(errors.startDate)}
                 onChange={e => {
@@ -331,8 +493,15 @@ export function ProgramFormDialog({
                     }))
                 }}
               />
-              {errors.startDate && (
+              {errors.startDate ? (
                 <p className='text-xs text-destructive'>{errors.startDate}</p>
+              ) : (
+                program &&
+                startDate !== (program.startDate ?? '') && (
+                  <p className='text-xs text-destructive'>
+                    Gốc: {formatDateVN(program.startDate)}
+                  </p>
+                )
               )}
             </div>
 
@@ -343,6 +512,7 @@ export function ProgramFormDialog({
               <Input
                 id='program-end-date'
                 type='date'
+                disabled={lockedAfterStart}
                 value={endDate}
                 aria-invalid={Boolean(errors.endDate)}
                 onChange={e => {
@@ -351,8 +521,15 @@ export function ProgramFormDialog({
                     setErrors(prev => ({ ...prev, endDate: undefined }))
                 }}
               />
-              {errors.endDate && (
+              {errors.endDate ? (
                 <p className='text-xs text-destructive'>{errors.endDate}</p>
+              ) : (
+                program &&
+                endDate !== (program.endDate ?? '') && (
+                  <p className='text-xs text-destructive'>
+                    Gốc: {formatDateVN(program.endDate)}
+                  </p>
+                )
               )}
             </div>
           </div>
@@ -367,6 +544,12 @@ export function ProgramFormDialog({
               value={description}
               onChange={e => setDescription(e.target.value)}
             />
+            {program &&
+              (description.trim() || null) !== (program.description ?? null) && (
+                <p className='text-xs text-destructive'>
+                  Gốc: {program.description || 'Để trống'}
+                </p>
+              )}
           </div>
 
           <DialogFooter className='gap-2 pt-2'>
@@ -381,15 +564,30 @@ export function ProgramFormDialog({
             <Button
               type='submit'
               loading={submitting}
-              loadingText='Đang tạo...'
-              disabled={loadingDepartments || departments.length === 0}
+              loadingText='Đang lưu...'
+              disabled={
+                !lockedAfterStart &&
+                (loadingDepartments || departments.length === 0)
+              }
               className='bg-brand-strong text-brand-foreground hover:bg-brand-strong-hover'
             >
-              Tạo chương trình
+              {isEditing ? 'Lưu thay đổi' : 'Tạo chương trình'}
             </Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
+
+    <ProgramUpdateConfirmDialog
+      open={Boolean(pendingUpdate)}
+      onOpenChange={nextOpen => {
+        if (!nextOpen) setPendingUpdate(null)
+      }}
+      program={program}
+      changes={pendingUpdate}
+      loading={submitting}
+      onConfirm={handleConfirmUpdate}
+    />
+  </>
   )
 }

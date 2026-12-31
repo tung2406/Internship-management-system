@@ -21,7 +21,10 @@ import {
   verifyOtpApi,
   type OtpPurpose,
 } from '@/lib/api-client'
-import { getServerErrorMessage } from '@/lib/handle-server-error'
+import {
+  getServerErrorMessage,
+  isServerOrNetworkError,
+} from '@/lib/handle-server-error'
 import { verifyOtpSchema, type VerifyOtpFormValues } from '../data/schema'
 
 interface UserAuthFormProps {
@@ -71,6 +74,11 @@ export function UserAuthForm({ email, purpose, redirectTo }: UserAuthFormProps) 
       })
     },
     onError: error => {
+      if (isServerOrNetworkError(error)) {
+        setServerError(null)
+        toast.error(getOtpErrorMessage(error))
+        return
+      }
       setServerError(getOtpErrorMessage(error))
     },
   })

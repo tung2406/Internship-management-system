@@ -16,7 +16,10 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { resetPasswordApi } from '@/lib/api-client'
-import { getServerErrorMessage } from '@/lib/handle-server-error'
+import {
+  getServerErrorMessage,
+  isServerOrNetworkError,
+} from '@/lib/handle-server-error'
 import { useAuthStore } from '@/stores/auth-store'
 import { NEW_PASSWORD_MIN } from '../../validation'
 import {
@@ -33,6 +36,11 @@ export function UserAuthForm({ token }: { token: string }) {
   const { mutate, isPending, error } = useMutation({
     mutationFn: ({ newPassword }: ResetPasswordFormValues) =>
       resetPasswordApi({ token, newPassword }),
+    onError: err => {
+      if (isServerOrNetworkError(err)) {
+        toast.error(getServerErrorMessage(err))
+      }
+    },
     onSuccess: ({ message }) => {
       toast.success(message)
       // Reload to recheck a saved session, which may belong to another account.
@@ -51,7 +59,7 @@ export function UserAuthForm({ token }: { token: string }) {
         className='grid gap-4'
         noValidate
       >
-        {error && (
+        {error && !isServerOrNetworkError(error) && (
           <Alert variant='destructive'>
             <AlertCircle className='size-4' />
             <AlertDescription>{getServerErrorMessage(error)}</AlertDescription>
