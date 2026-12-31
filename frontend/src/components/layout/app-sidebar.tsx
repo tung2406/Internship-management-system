@@ -1,21 +1,14 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { Link, useLocation } from '@tanstack/react-router'
+import { Link, useLocation, useNavigate } from '@tanstack/react-router'
 import { LogOut, Moon, Settings, Sun } from 'lucide-react'
 import { ROLE_NAV_ITEMS } from '@/components/layout/data/sidebar-data'
+import { EffectsSettingsPanel } from '@/components/effects-settings-popover'
 import { SignOutDialog } from '@/components/sign-out-dialog'
-import { Label } from '@/components/ui/label'
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import {
   Sidebar,
   SidebarContent,
@@ -33,11 +26,16 @@ import { useLayout } from '@/context/layout-provider'
 import { useTheme } from '@/context/theme-provider'
 import useDialogState from '@/hooks/use-dialog-state'
 import type { DashboardRole } from '@/lib/auth-session'
+import {
+  animateRouteExit,
+  clearRouteTransitionState,
+  scheduleRouteEnter,
+} from '@/lib/route-transition'
 import { toggleThemeWithRipple } from '@/lib/theme-transition'
 import {
   getUiEffectsPrefs,
   setUiEffectsPrefs,
-  type ThemeTransitionMode,
+  type UiEffectsPrefs,
 } from '@/lib/ui-effects'
 import { cn } from '@/lib/utils'
 import { useDashboardRole } from '@/stores/auth-store'
@@ -87,10 +85,11 @@ export function AppSidebar() {
   const [signOutOpen, setSignOutOpen] = useDialogState()
   const [effectsPrefs, setEffectsPrefs] = useState(() => getUiEffectsPrefs())
   const pathname = useLocation({ select: location => location.pathname })
+  const navigate = useNavigate()
   const role = useDashboardRole()
   const navItems = role ? ROLE_NAV_ITEMS[role] : []
 
-  const updateEffects = (patch: Partial<typeof effectsPrefs>) => {
+  const updateEffects = (patch: Partial<UiEffectsPrefs>) => {
     setEffectsPrefs(setUiEffectsPrefs(patch))
   }
 
@@ -137,32 +136,60 @@ export function AppSidebar() {
     // First entry into the sidebar: jump straight to target then fade in
     if (prevHover === null || prevHover === activeIndex || prefersReducedMotion) {
       hoverPill.style.transition = 'opacity 140ms ease'
-      hoverPill.style.top = `${toTop}px`
       hoverPill.style.height = `${toHeight}px`
+      hoverPill.style.transform = `translateY(${toTop}px)`
       hoverPill.style.opacity = '1'
       return
     }
 
-    // Moving between items: glide slowly behind the cursor with ease-in-out
-    hoverPill.style.transition =
-      'top 150ms ease-in-out, height 150ms ease-in-out, opacity 100ms ease'
-    hoverPill.style.top = `${toTop}px`
+    // Moving between items: GPU-composited glide via transform (no top/height layout repaint)
+    const hoverGlide = getUiEffectsPrefs().sidebarHoverGlideEnabled
+    hoverPill.style.transition = hoverGlide
+      ? 'transform 150ms ease-in-out, opacity 100ms ease'
+      : 'opacity 100ms ease'
     hoverPill.style.height = `${toHeight}px`
+    hoverPill.style.transform = `translateY(${toTop}px)`
     hoverPill.style.opacity = '1'
   }, [hoveredIndex, activeIndex])
 
-  // Play sidebar & header stagger-in only once per page reload, never on route switches
+  // Play pure diagonal fade-in (top-left -> bottom-right) only once per page reload
   useEffect(() => {
     const root = document.documentElement
-    if (root.getAttribute('data-shell-animated') === 'true') return
+    // Cancel pending unmount flag if this is React StrictMode's immediate remount
+    const pendingFlag = root.getAttribute('data-shell-animated')
+    if (pendingFlag === 'true') return
 
     let timer: number | null = null
     let observer: MutationObserver | null = null
+    let completed = false
+
+    const applyDiagonalFade = () => {
+      const vw = Math.max(1, window.innerWidth)
+      const vh = Math.max(1, window.innerHeight)
+      const elements = document.querySelectorAll<HTMLElement>(
+        '.animate-stagger-in'
+      )
+      elements.forEach(el => {
+        const rect = el.getBoundingClientRect()
+        const normX = Math.min(1, Math.max(0, rect.left / vw))
+        const normY = Math.min(1, Math.max(0, rect.top / vh))
+        // Diagonal sweep from top-left (0ms) to bottom-right (~520ms)
+        const delayMs = Math.round((normX * 0.5 + normY * 0.5) * 520)
+        el.style.animationDelay = `${delayMs}ms`
+      })
+    }
 
     const markAfterStagger = () => {
-      timer = window.setTimeout(() => {
+      if (!getUiEffectsPrefs().diagonalFadeEnabled) {
+        completed = true
         root.setAttribute('data-shell-animated', 'true')
-      }, 950)
+        return
+      }
+      applyDiagonalFade()
+      timer = window.setTimeout(() => {
+        completed = true
+        root.setAttribute('data-shell-animated', 'true')
+      }, 1050)
     }
 
     if (root.getAttribute('data-intro-playing') === 'true') {
@@ -183,8 +210,11 @@ export function AppSidebar() {
     return () => {
       observer?.disconnect()
       if (timer !== null) window.clearTimeout(timer)
-      // Mark immediately on unmount (route change) so the next layout skips shell fade
-      root.setAttribute('data-shell-animated', 'true')
+      // Only lock shell animation off after it actually played (avoids React
+      // StrictMode's immediate unmount killing the initial sidebar fade-in)
+      if (completed) {
+        root.setAttribute('data-shell-animated', 'true')
+      }
     }
   }, [])
 
@@ -241,8 +271,9 @@ export function AppSidebar() {
       '(prefers-reduced-motion: reduce)'
     ).matches
 
-    // First render or reduced motion: snap directly without animating
+    // First render, disabled setting, or reduced motion: snap directly without animating
     if (
+      !getUiEffectsPrefs().sidebarActiveGlideEnabled ||
       prevIndex === null ||
       prevIndex < 0 ||
       prevTop === null ||
@@ -250,8 +281,8 @@ export function AppSidebar() {
       prefersReducedMotion
     ) {
       isAnimatingRef.current = false
-      pill.style.top = `${toTop}px`
       pill.style.height = `${itemH}px`
+      pill.style.transform = `translateY(${toTop}px) scaleY(1)`
       return () => {
         window.clearTimeout(commitTimer)
         hasHydratedPillRef.current = false
@@ -266,43 +297,32 @@ export function AppSidebar() {
     // Stretch peaks at 1.7x (gently scales for long jumps), clamped to travel span
     const stretchFactor = 1.7 + Math.min(0.6, Math.max(0, steps - 1) * 0.08)
     const stretchH = Math.min(distance + itemH, itemH * stretchFactor)
+    const midScale = stretchH / Math.max(1, itemH)
+    const midTop = goingDown
+      ? fromTop + distance * 0.25
+      : fromTop + itemH - distance * 0.25 - stretchH
 
     // Distance-aware duration keeps perceived velocity consistent for short & long jumps
     const duration = Math.min(680, Math.max(320, 240 + distance * 0.65))
 
-    // Both edges start together, peak in stretch mid-flight, and arrive at the exact same instant
-    // (trailing edge naturally travels faster in the second half to catch up without stuttering)
-    const keyframes: Keyframe[] = goingDown
-      ? [
-          {
-            top: `${fromTop}px`,
-            height: `${itemH}px`,
-            offset: 0,
-            easing: 'cubic-bezier(0.4, 0, 0.6, 1)',
-          },
-          {
-            top: `${fromTop + distance * 0.25}px`,
-            height: `${stretchH}px`,
-            offset: 0.38,
-            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-          },
-          { top: `${toTop}px`, height: `${itemH}px`, offset: 1 },
-        ]
-      : [
-          {
-            top: `${fromTop}px`,
-            height: `${itemH}px`,
-            offset: 0,
-            easing: 'cubic-bezier(0.4, 0, 0.6, 1)',
-          },
-          {
-            top: `${fromTop + itemH - distance * 0.25 - stretchH}px`,
-            height: `${stretchH}px`,
-            offset: 0.38,
-            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-          },
-          { top: `${toTop}px`, height: `${itemH}px`, offset: 1 },
-        ]
+    pill.style.height = `${itemH}px`
+    // GPU-composited transform keyframes (translateY + scaleY) avoid layout repaints
+    const keyframes: Keyframe[] = [
+      {
+        transform: `translateY(${fromTop}px) scaleY(1)`,
+        offset: 0,
+        easing: 'cubic-bezier(0.4, 0, 0.6, 1)',
+      },
+      {
+        transform: `translateY(${midTop}px) scaleY(${midScale})`,
+        offset: 0.38,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+      {
+        transform: `translateY(${toTop}px) scaleY(1)`,
+        offset: 1,
+      },
+    ]
 
     isAnimatingRef.current = true
     const animation = pill.animate(keyframes, {
@@ -312,8 +332,8 @@ export function AppSidebar() {
 
     animation.onfinish = () => {
       isAnimatingRef.current = false
-      pill.style.top = `${toTop}px`
       pill.style.height = `${itemH}px`
+      pill.style.transform = `translateY(${toTop}px) scaleY(1)`
       animation.cancel()
     }
 
@@ -341,8 +361,8 @@ export function AppSidebar() {
       const toEl = itemRefs.current[activeIndex]
       if (!toEl) return
       pill.style.opacity = '1'
-      pill.style.top = `${toEl.offsetTop}px`
       pill.style.height = `${toEl.offsetHeight}px`
+      pill.style.transform = `translateY(${toEl.offsetTop}px) scaleY(1)`
     }
 
     let rafId = 0
@@ -422,13 +442,13 @@ export function AppSidebar() {
               ref={hoverPillRef}
               aria-hidden='true'
               style={{ opacity: 0 }}
-              className='pointer-events-none absolute inset-x-0 top-0 z-0 rounded-md bg-sidebar-accent dark:bg-accent/60'
+              className='pointer-events-none absolute inset-x-0 top-0 z-0 origin-top rounded-md bg-sidebar-accent will-change-transform dark:bg-accent/60'
             />
             {/* Elastic sliding active indicator pill */}
             <div
               ref={pillRef}
               aria-hidden='true'
-              className='pointer-events-none absolute inset-x-0 top-0 z-0 rounded-md bg-brand/15 dark:bg-brand/20'
+              className='pointer-events-none absolute inset-x-0 top-0 z-0 origin-top rounded-md bg-brand/15 will-change-transform dark:bg-brand/20'
             />
 
             {navItems.map((item, idx) => {
@@ -485,7 +505,40 @@ export function AppSidebar() {
                       )}
                     >
                       {item.to ? (
-                        <Link to={item.to} onClick={() => setOpenMobile(false)}>
+                        <Link
+                          to={item.to}
+                          onClick={event => {
+                            setOpenMobile(false)
+                            if (
+                              event.defaultPrevented ||
+                              event.metaKey ||
+                              event.ctrlKey ||
+                              event.shiftKey ||
+                              event.altKey ||
+                              event.button !== 0 ||
+                              item.to === pathname
+                            ) {
+                              return
+                            }
+                            const to = item.to
+                            if (!to) return
+                            event.preventDefault()
+                            const direction =
+                              activeIndex >= 0 && idx < activeIndex
+                                ? 'up'
+                                : 'down'
+                            void animateRouteExit(direction).then(
+                              async prevMain => {
+                                try {
+                                  await navigate({ to })
+                                  scheduleRouteEnter(direction, prevMain)
+                                } catch {
+                                  clearRouteTransitionState()
+                                }
+                              }
+                            )
+                          }}
+                        >
                           {content}
                         </Link>
                       ) : (
@@ -524,57 +577,12 @@ export function AppSidebar() {
               <PopoverContent
                 side='right'
                 align='end'
-                className='w-64 space-y-4 p-4'
+                className='w-72 overflow-visible p-4'
               >
-                <p className='text-sm font-semibold'>Cài đặt hiệu ứng</p>
-
-                <div className='flex items-center justify-between gap-3'>
-                  <Label
-                    htmlFor='splash-enabled'
-                    className='text-xs font-medium'
-                  >
-                    Hiệu ứng tải trang
-                  </Label>
-                  <Switch
-                    id='splash-enabled'
-                    checked={effectsPrefs.splashEnabled}
-                    onCheckedChange={checked =>
-                      updateEffects({ splashEnabled: checked })
-                    }
-                  />
-                </div>
-
-                <div className='space-y-1.5'>
-                  <Label
-                    htmlFor='theme-transition-mode'
-                    className='text-xs font-medium'
-                  >
-                    Hiệu ứng đổi giao diện
-                  </Label>
-                  <Select
-                    value={effectsPrefs.themeTransitionMode}
-                    onValueChange={val =>
-                      updateEffects({
-                        themeTransitionMode: val as ThemeTransitionMode,
-                      })
-                    }
-                  >
-                    <SelectTrigger
-                      id='theme-transition-mode'
-                      className='h-8 w-full text-xs'
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value='splash' className='text-xs'>
-                        Loang
-                      </SelectItem>
-                      <SelectItem value='fade' className='text-xs'>
-                        Fade
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+                <EffectsSettingsPanel
+                  prefs={effectsPrefs}
+                  onUpdate={updateEffects}
+                />
               </PopoverContent>
             </Popover>
           </SidebarMenuItem>

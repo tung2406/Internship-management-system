@@ -73,14 +73,11 @@ export const PROGRAM_STATUS_LABELS: Record<ProgramStatus, string> = {
 }
 
 export const PROGRAM_STATUS_BADGE_CLASS: Record<ProgramStatus, string> = {
-  NHAP: 'border-amber-300 bg-amber-100/50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
-  TIEP_NHAN:
-    'border-teal-200 bg-teal-100/30 text-teal-900 dark:border-teal-800 dark:text-teal-200',
-  BAT_DAU:
-    'border-brand/30 bg-brand/10 text-brand-strong dark:border-brand/40 dark:bg-brand/20',
-  DA_KET_THUC:
-    'border-neutral-300 bg-neutral-300/40 text-foreground dark:border-neutral-700 dark:bg-neutral-800',
-  HUY: 'border-destructive/30 bg-destructive/10 text-destructive dark:border-destructive/40 dark:bg-destructive/20',
+  NHAP: 'text-amber-700 dark:text-amber-400',
+  TIEP_NHAN: 'text-teal-700 dark:text-teal-400',
+  BAT_DAU: 'text-brand-strong',
+  DA_KET_THUC: 'text-muted-foreground',
+  HUY: 'text-destructive',
 }
 
 export const PROGRAM_STATUS_TRANSITIONS: Record<

@@ -120,7 +120,7 @@ export function AccountsTable({ accounts, onToggleLock }: AccountsTableProps) {
             </div>
           )
         },
-        meta: { className: 'min-w-48' },
+        meta: { className: 'min-w-48', label: 'Tài khoản' },
       },
       {
         accessorKey: 'email',
@@ -132,6 +132,7 @@ export function AccountsTable({ accounts, onToggleLock }: AccountsTableProps) {
             {row.getValue<string>('email')}
           </span>
         ),
+        meta: { label: 'Email' },
       },
       {
         accessorKey: 'cccd',
@@ -143,6 +144,7 @@ export function AccountsTable({ accounts, onToggleLock }: AccountsTableProps) {
             {maskCccd(row.getValue<string>('cccd'))}
           </span>
         ),
+        meta: { label: 'CCCD' },
       },
       {
         accessorKey: 'role',
@@ -158,6 +160,7 @@ export function AccountsTable({ accounts, onToggleLock }: AccountsTableProps) {
           )
         },
         filterFn: (row, id, value: string[]) => value.includes(row.getValue(id)),
+        meta: { label: 'Vai trò' },
       },
       {
         accessorKey: 'status',
@@ -173,6 +176,7 @@ export function AccountsTable({ accounts, onToggleLock }: AccountsTableProps) {
           )
         },
         filterFn: (row, id, value: string[]) => value.includes(row.getValue(id)),
+        meta: { label: 'Trạng thái' },
       },
       {
         accessorKey: 'createdAt',
@@ -184,6 +188,7 @@ export function AccountsTable({ accounts, onToggleLock }: AccountsTableProps) {
             {row.getValue<string>('createdAt')}
           </span>
         ),
+        meta: { label: 'Ngày tạo' },
       },
       {
         id: 'actions',

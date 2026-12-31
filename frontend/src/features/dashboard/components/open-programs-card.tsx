@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { AlertCircle, RefreshCw } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -42,10 +41,8 @@ const STATUS_LABEL: Record<OpenProgramStatus, string> = {
 }
 
 const STATUS_CLASS: Record<OpenProgramStatus, string> = {
-  TIEP_NHAN:
-    'border-teal-200 bg-teal-100/30 text-teal-900 dark:border-teal-800 dark:text-teal-200',
-  BAT_DAU:
-    'border-brand/30 bg-brand/10 text-brand-strong dark:border-brand/40 dark:bg-brand/20',
+  TIEP_NHAN: 'text-teal-700 dark:text-teal-400',
+  BAT_DAU: 'text-brand-strong',
 }
 
 async function fetchLatestOpenPrograms(): Promise<OpenProgramsResponse> {
@@ -141,12 +138,9 @@ export function OpenProgramsCard() {
                         {program.code}
                       </span>
                       {program.pendingCount > 0 && (
-                        <Badge
-                          variant='outline'
-                          className='border-amber-300 bg-amber-100/50 px-1.5 py-0 text-[10px] font-semibold text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
-                        >
+                        <span className='text-xs font-medium text-amber-700 dark:text-amber-400'>
                           {program.pendingCount} chờ duyệt
-                        </Badge>
+                        </span>
                       )}
                     </div>
                     <p className='truncate text-sm font-medium text-foreground'>
@@ -156,12 +150,11 @@ export function OpenProgramsCard() {
                       {program.departmentName}
                     </p>
                   </div>
-                  <Badge
-                    variant='outline'
-                    className={`shrink-0 ${STATUS_CLASS[program.status]}`}
+                  <span
+                    className={`shrink-0 text-xs font-medium ${STATUS_CLASS[program.status]}`}
                   >
                     {STATUS_LABEL[program.status]}
-                  </Badge>
+                  </span>
                 </div>
 
                 <div className='space-y-1'>
