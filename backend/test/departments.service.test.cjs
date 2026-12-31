@@ -119,6 +119,25 @@ test('create translates a concurrent unique key violation into a conflict', asyn
   })
 })
 
+test('write operations preserve unrecognized errors instead of translating them by their shape', async context => {
+  for (const method of ['save', 'update', 'delete']) {
+    const malformed = new QueryFailedError('SQL', [], new Error('failure'))
+    malformed.driverError = null
+    for (const failure of [
+      { code: 'ER_DUP_ENTRY', driverError: { code: 'ER_DUP_ENTRY' } },
+      { driverError: { code: 'ER_ROW_IS_REFERENCED_2' } },
+      new QueryFailedError('SQL', [], Object.assign(new Error('Deadlock'), { code: 'ER_LOCK_DEADLOCK' })),
+      malformed,
+    ]) {
+      const { service, repository } = setup(context)
+      repository[method].mock.mockImplementation(async () => { throw failure })
+      const result = method === 'save' ? service.create({ code: 'IT', name: department.name })
+        : method === 'update' ? service.update(1, { name: 'New department' }) : service.remove(1)
+      await assert.rejects(result, error => error === failure)
+    }
+  }
+})
+
 test('create preserves database failures unrelated to duplicate keys', async context => {
   const { service, repository } = setup(context)
   const failure = new Error('Connection lost')

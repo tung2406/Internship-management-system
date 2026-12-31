@@ -85,6 +85,16 @@ test('remove preserves unrelated errors during lookup and deletion', async conte
   }
 })
 
+test('remove preserves malformed driver errors and plain objects with a foreign key code', async context => {
+  const malformed = new QueryFailedError('SQL', [], new Error('failure'))
+  malformed.driverError = null
+  for (const failure of [{ driverError: { code: 'ER_ROW_IS_REFERENCED_2' } }, malformed]) {
+    const { service, repository } = setup(context)
+    repository.delete.mock.mockImplementation(async () => { throw failure })
+    await assert.rejects(service.remove(12), error => error === failure)
+  }
+})
+
 test('remove reports 404 if delete unexpectedly affects no rows', async context => {
   const { service, repository } = setup(context)
   repository.delete.mock.mockImplementation(async () => ({ affected: 0 }))

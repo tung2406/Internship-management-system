@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { QueryFailedError, Repository } from 'typeorm'
+import { Repository } from 'typeorm'
+import { getMySqlErrorCode } from '../../database/mysql-error'
 import { Department } from '../departments/entities/department.entity'
 import { CreateInternshipProgramDto } from './dto/create-internship-program.dto'
 import { ListInternshipProgramsDto } from './dto/list-internship-programs.dto'
@@ -38,7 +39,7 @@ export class InternshipProgramsService {
         if (result.affected === 0) throw new NotFoundException('Chương trình không tồn tại.')
       })
     } catch (error) {
-      if (error instanceof QueryFailedError && error.driverError?.code === 'ER_ROW_IS_REFERENCED_2') {
+      if (getMySqlErrorCode(error) === 'ER_ROW_IS_REFERENCED_2') {
         throw new ConflictException('Không thể xóa chương trình còn nhóm hoặc hồ sơ liên kết.')
       }
       throw error
@@ -69,13 +70,12 @@ export class InternshipProgramsService {
       return await this.programs.save(program)
     } catch (error) {
       // Unique and foreign key constraints cover concurrent create/delete requests.
-      if (error instanceof QueryFailedError) {
-        if (error.driverError?.code === 'ER_DUP_ENTRY') {
-          throw new ConflictException('Mã chương trình đã tồn tại.')
-        }
-        if (error.driverError?.code === 'ER_NO_REFERENCED_ROW_2') {
-          throw new BadRequestException('Phòng ban không tồn tại.')
-        }
+      const code = getMySqlErrorCode(error)
+      if (code === 'ER_DUP_ENTRY') {
+        throw new ConflictException('Mã chương trình đã tồn tại.')
+      }
+      if (code === 'ER_NO_REFERENCED_ROW_2') {
+        throw new BadRequestException('Phòng ban không tồn tại.')
       }
       throw error
     }
