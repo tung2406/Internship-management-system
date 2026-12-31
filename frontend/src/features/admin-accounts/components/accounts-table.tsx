@@ -1,42 +1,41 @@
 import { useMemo, useState } from 'react'
 import {
   type ColumnDef,
-  type ColumnFiltersState,
+  type PaginationState,
   type SortingState,
   type VisibilityState,
   flexRender,
   getCoreRowModel,
-  getFacetedRowModel,
-  getFacetedUniqueValues,
-  getFilteredRowModel,
-  getPaginationRowModel,
-  getSortedRowModel,
   useReactTable,
 } from '@tanstack/react-table'
 import {
   Copy,
-  KeyRound,
-  Lock,
   MoreHorizontal,
-  Unlock,
+  Search as SearchIcon,
+  X,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { ConfirmDialog } from '@/components/confirm-dialog'
 import {
   DataTableColumnHeader,
   DataTablePagination,
-  DataTableToolbar,
 } from '@/components/data-table'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
   Table,
   TableBody,
@@ -46,60 +45,82 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import {
-  ROLE_LABELS,
-  ROLE_TEXT_CLASS,
-  STATUS_LABELS,
-  STATUS_TEXT_CLASS,
-  maskCccd,
-  type AccountRole,
-  type AccountStatus,
-  type AdminAccount,
-} from '../data/mock-accounts'
+  MANAGED_ROLE_LABELS,
+  MANAGED_ROLE_TEXT_CLASS,
+  MANAGED_STATUS_LABELS,
+  MANAGED_STATUS_TEXT_CLASS,
+  type AccountListItem,
+  type ManagedAccountRole,
+  type ManagedAccountStatus,
+} from '../api'
 
 function getInitials(fullName: string): string {
-  const parts = fullName.trim().split(/\s+/)
+  const parts = fullName.trim().split(/\s+/).filter(Boolean)
   if (parts.length === 0) return '?'
   if (parts.length === 1) return parts[0][0]?.toUpperCase() ?? '?'
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
 }
 
-type AccountsTableProps = {
-  accounts: AdminAccount[]
-  onToggleLock: (accountId: string) => void
+function formatDateVN(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return new Intl.DateTimeFormat('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(date)
 }
 
-export function AccountsTable({ accounts, onToggleLock }: AccountsTableProps) {
-  const [sorting, setSorting] = useState<SortingState>([])
-  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([])
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({})
-  const [rowSelection, setRowSelection] = useState({})
-  const [globalFilter, setGlobalFilter] = useState('')
-  const [lockTarget, setLockTarget] = useState<AdminAccount | null>(null)
+const ALL_ROLES: ManagedAccountRole[] = ['HR', 'MENTOR', 'THUC_TAP_SINH']
+const ALL_STATUSES: ManagedAccountStatus[] = ['HOAT_DONG', 'BI_KHOA']
 
-  const columns = useMemo<ColumnDef<AdminAccount>[]>(
+type AccountsTableProps = {
+  accounts: AccountListItem[]
+  total: number
+  loading: boolean
+  roleCounts?: Record<ManagedAccountRole, number>
+  statusCounts?: Record<ManagedAccountStatus, number>
+  pagination: PaginationState
+  onPaginationChange: (pagination: PaginationState) => void
+  sorting: SortingState
+  onSortingChange: (sorting: SortingState) => void
+  searchKeyword: string
+  onSearchKeywordChange: (value: string) => void
+  onSearchSubmit: () => void
+  roleFilter: ManagedAccountRole | 'ALL'
+  onRoleFilterChange: (value: ManagedAccountRole | 'ALL') => void
+  statusFilter: ManagedAccountStatus | 'ALL'
+  onStatusFilterChange: (value: ManagedAccountStatus | 'ALL') => void
+  onResetFilters: () => void
+}
+
+export function AccountsTable({
+  accounts,
+  total,
+  loading,
+  roleCounts,
+  statusCounts,
+  pagination,
+  onPaginationChange,
+  sorting,
+  onSortingChange,
+  searchKeyword,
+  onSearchKeywordChange,
+  onSearchSubmit,
+  roleFilter,
+  onRoleFilterChange,
+  statusFilter,
+  onStatusFilterChange,
+  onResetFilters,
+}: AccountsTableProps) {
+  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({})
+  const hasFilters =
+    searchKeyword.trim().length > 0 ||
+    roleFilter !== 'ALL' ||
+    statusFilter !== 'ALL'
+
+  const columns = useMemo<ColumnDef<AccountListItem>[]>(
     () => [
-      {
-        id: 'select',
-        header: ({ table }) => (
-          <Checkbox
-            checked={
-              table.getIsAllPageRowsSelected() ||
-              (table.getIsSomePageRowsSelected() && 'indeterminate')
-            }
-            onCheckedChange={value => table.toggleAllPageRowsSelected(!!value)}
-            aria-label='Chọn tất cả'
-          />
-        ),
-        cell: ({ row }) => (
-          <Checkbox
-            checked={row.getIsSelected()}
-            onCheckedChange={value => row.toggleSelected(!!value)}
-            aria-label={`Chọn ${row.original.fullName}`}
-          />
-        ),
-        enableSorting: false,
-        enableHiding: false,
-      },
       {
         accessorKey: 'fullName',
         header: ({ column }) => (
@@ -135,13 +156,12 @@ export function AccountsTable({ accounts, onToggleLock }: AccountsTableProps) {
         meta: { label: 'Email' },
       },
       {
-        accessorKey: 'cccd',
-        header: ({ column }) => (
-          <DataTableColumnHeader column={column} title='CCCD' />
-        ),
+        accessorKey: 'identityNumber',
+        enableSorting: false,
+        header: 'CCCD',
         cell: ({ row }) => (
           <span className='whitespace-nowrap text-sm tabular-nums text-muted-foreground'>
-            {maskCccd(row.getValue<string>('cccd'))}
+            {row.original.identityNumber ?? 'Chưa cập nhật'}
           </span>
         ),
         meta: { label: 'CCCD' },
@@ -152,14 +172,13 @@ export function AccountsTable({ accounts, onToggleLock }: AccountsTableProps) {
           <DataTableColumnHeader column={column} title='Vai trò' />
         ),
         cell: ({ row }) => {
-          const role = row.getValue<AccountRole>('role')
+          const role = row.getValue<ManagedAccountRole>('role')
           return (
-            <span className={`text-sm ${ROLE_TEXT_CLASS[role]}`}>
-              {ROLE_LABELS[role]}
+            <span className={`text-sm ${MANAGED_ROLE_TEXT_CLASS[role]}`}>
+              {MANAGED_ROLE_LABELS[role]}
             </span>
           )
         },
-        filterFn: (row, id, value: string[]) => value.includes(row.getValue(id)),
         meta: { label: 'Vai trò' },
       },
       {
@@ -168,14 +187,13 @@ export function AccountsTable({ accounts, onToggleLock }: AccountsTableProps) {
           <DataTableColumnHeader column={column} title='Trạng thái' />
         ),
         cell: ({ row }) => {
-          const status = row.getValue<AccountStatus>('status')
+          const status = row.getValue<ManagedAccountStatus>('status')
           return (
-            <span className={`text-sm ${STATUS_TEXT_CLASS[status]}`}>
-              {STATUS_LABELS[status]}
+            <span className={`text-sm ${MANAGED_STATUS_TEXT_CLASS[status]}`}>
+              {MANAGED_STATUS_LABELS[status]}
             </span>
           )
         },
-        filterFn: (row, id, value: string[]) => value.includes(row.getValue(id)),
         meta: { label: 'Trạng thái' },
       },
       {
@@ -185,19 +203,18 @@ export function AccountsTable({ accounts, onToggleLock }: AccountsTableProps) {
         ),
         cell: ({ row }) => (
           <span className='whitespace-nowrap text-xs text-muted-foreground tabular-nums'>
-            {row.getValue<string>('createdAt')}
+            {formatDateVN(row.getValue<string>('createdAt'))}
           </span>
         ),
         meta: { label: 'Ngày tạo' },
       },
       {
         id: 'actions',
-        header: () => <span className='sr-only'>Thao tác</span>,
+        header: 'Thao tác',
         cell: ({ row }) => {
           const account = row.original
-          const isLocked = account.status === 'locked'
           return (
-            <div className='flex justify-end'>
+            <div className='flex items-center'>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
@@ -212,43 +229,13 @@ export function AccountsTable({ accounts, onToggleLock }: AccountsTableProps) {
                 <DropdownMenuContent align='end' className='w-48'>
                   <DropdownMenuItem
                     onClick={() => {
-                      navigator.clipboard?.writeText(account.email)
+                      void navigator.clipboard?.writeText(account.email)
                       toast.success(`Đã sao chép ${account.email}`)
                     }}
                   >
                     <Copy className='size-4' />
                     Sao chép email
                   </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() =>
-                      toast.success(
-                        `Đã gửi link đặt lại mật khẩu tới ${account.email}`
-                      )
-                    }
-                  >
-                    <KeyRound className='size-4' />
-                    Đặt lại mật khẩu
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  {isLocked ? (
-                    <DropdownMenuItem
-                      onClick={() => {
-                        onToggleLock(account.id)
-                        toast.success(`Đã mở khóa tài khoản ${account.fullName}.`)
-                      }}
-                    >
-                      <Unlock className='size-4' />
-                      Mở khóa tài khoản
-                    </DropdownMenuItem>
-                  ) : (
-                    <DropdownMenuItem
-                      className='text-destructive focus:text-destructive'
-                      onClick={() => setLockTarget(account)}
-                    >
-                      <Lock className='size-4' />
-                      Khóa tài khoản
-                    </DropdownMenuItem>
-                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
@@ -257,77 +244,124 @@ export function AccountsTable({ accounts, onToggleLock }: AccountsTableProps) {
         enableHiding: false,
       },
     ],
-    [onToggleLock]
+    []
   )
+
+  const pageCount = Math.max(1, Math.ceil(total / pagination.pageSize))
 
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data: accounts,
     columns,
+    pageCount,
+    manualPagination: true,
+    manualSorting: true,
+    manualFiltering: true,
     state: {
+      pagination,
       sorting,
-      columnFilters,
       columnVisibility,
-      rowSelection,
-      globalFilter,
     },
-    enableRowSelection: true,
-    onSortingChange: setSorting,
-    onColumnFiltersChange: setColumnFilters,
+    onPaginationChange: updater => {
+      const next =
+        typeof updater === 'function' ? updater(pagination) : updater
+      onPaginationChange(next)
+    },
+    onSortingChange: updater => {
+      const next = typeof updater === 'function' ? updater(sorting) : updater
+      onSortingChange(next)
+    },
     onColumnVisibilityChange: setColumnVisibility,
-    onRowSelectionChange: setRowSelection,
-    onGlobalFilterChange: setGlobalFilter,
-    globalFilterFn: (row, _columnId, filterValue: string) => {
-      const q = filterValue.trim().toLowerCase()
-      if (!q) return true
-      return (
-        row.original.fullName.toLowerCase().includes(q) ||
-        row.original.email.toLowerCase().includes(q) ||
-        row.original.cccd.toLowerCase().includes(q)
-      )
-    },
     getCoreRowModel: getCoreRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getFacetedRowModel: getFacetedRowModel(),
-    getFacetedUniqueValues: getFacetedUniqueValues(),
   })
 
   return (
     <div className='flex flex-col gap-4'>
-      <DataTableToolbar
-        table={table}
-        searchPlaceholder='Tìm theo tên, email, CCCD...'
-        filters={[
-          {
-            columnId: 'role',
-            title: 'Vai trò',
-            options: (Object.keys(ROLE_LABELS) as AccountRole[]).map(role => ({
-              label: ROLE_LABELS[role],
-              value: role,
-            })),
-          },
-          {
-            columnId: 'status',
-            title: 'Trạng thái',
-            options: (Object.keys(STATUS_LABELS) as AccountStatus[]).map(
-              status => ({
-                label: STATUS_LABELS[status],
-                value: status,
-              })
-            ),
-          },
-        ]}
-      />
+      <div className='flex flex-col gap-3 lg:flex-row lg:items-center'>
+        <form
+          onSubmit={e => {
+            e.preventDefault()
+            onSearchSubmit()
+          }}
+          className='flex flex-1 items-center gap-2'
+        >
+          <div className='relative w-full max-w-sm'>
+            <SearchIcon className='pointer-events-none absolute inset-s-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground' />
+            <Input
+              value={searchKeyword}
+              onChange={e => onSearchKeywordChange(e.target.value)}
+              placeholder='Tìm theo họ tên hoặc email...'
+              className='ps-8'
+            />
+          </div>
+          <Button type='submit' variant='outline' size='sm'>
+            Tìm
+          </Button>
+        </form>
 
-      <div className='overflow-hidden rounded-md border bg-card'>
-        <Table>
+        <div className='flex flex-wrap items-center gap-2'>
+          <Select
+            value={roleFilter}
+            onValueChange={val =>
+              onRoleFilterChange(val as ManagedAccountRole | 'ALL')
+            }
+          >
+            <SelectTrigger className='h-9 w-44'>
+              <SelectValue placeholder='Vai trò' />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value='ALL'>Tất cả vai trò</SelectItem>
+              {ALL_ROLES.map(role => (
+                <SelectItem key={role} value={role}>
+                  {MANAGED_ROLE_LABELS[role]}
+                  {roleCounts ? ` (${roleCounts[role] ?? 0})` : ''}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Select
+            value={statusFilter}
+            onValueChange={val =>
+              onStatusFilterChange(val as ManagedAccountStatus | 'ALL')
+            }
+          >
+            <SelectTrigger className='h-9 w-44'>
+              <SelectValue placeholder='Trạng thái' />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value='ALL'>Tất cả trạng thái</SelectItem>
+              {ALL_STATUSES.map(status => (
+                <SelectItem key={status} value={status}>
+                  {MANAGED_STATUS_LABELS[status]}
+                  {statusCounts ? ` (${statusCounts[status] ?? 0})` : ''}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          {hasFilters && (
+            <Button
+              type='button'
+              variant='ghost'
+              size='sm'
+              onClick={onResetFilters}
+              className='h-9 gap-1 px-2 text-muted-foreground'
+            >
+              Đặt lại
+              <X className='size-3.5' />
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <div className='overflow-hidden rounded-xl border bg-card'>
+        <Table aria-label='Danh sách tài khoản' aria-busy={loading}>
           <TableHeader>
             {table.getHeaderGroups().map(headerGroup => (
               <TableRow key={headerGroup.id}>
                 {headerGroup.headers.map(header => (
-                  <TableHead key={header.id} className='whitespace-nowrap'>
+                  <TableHead key={header.id}>
                     {header.isPlaceholder
                       ? null
                       : flexRender(
@@ -340,12 +374,19 @@ export function AccountsTable({ accounts, onToggleLock }: AccountsTableProps) {
             ))}
           </TableHeader>
           <TableBody>
-            {table.getRowModel().rows.length > 0 ? (
+            {loading ? (
+              Array.from({ length: 5 }).map((_, rowIdx) => (
+                <TableRow key={rowIdx}>
+                  {columns.map((_, colIdx) => (
+                    <TableCell key={colIdx}>
+                      <Skeleton className='h-5 w-full' />
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))
+            ) : table.getRowModel().rows.length > 0 ? (
               table.getRowModel().rows.map(row => (
-                <TableRow
-                  key={row.id}
-                  data-state={row.getIsSelected() && 'selected'}
-                >
+                <TableRow key={row.original.id}>
                   {row.getVisibleCells().map(cell => (
                     <TableCell key={cell.id}>
                       {flexRender(
@@ -362,7 +403,7 @@ export function AccountsTable({ accounts, onToggleLock }: AccountsTableProps) {
                   colSpan={columns.length}
                   className='h-32 text-center text-sm text-muted-foreground'
                 >
-                  Không tìm thấy tài khoản phù hợp với bộ lọc hiện tại.
+                  Không tìm thấy tài khoản phù hợp.
                 </TableCell>
               </TableRow>
             )}
@@ -370,28 +411,10 @@ export function AccountsTable({ accounts, onToggleLock }: AccountsTableProps) {
         </Table>
       </div>
 
+      <div className='text-sm text-muted-foreground'>
+        Tổng cộng {total} tài khoản
+      </div>
       <DataTablePagination table={table} />
-
-      <ConfirmDialog
-        open={Boolean(lockTarget)}
-        onOpenChange={open => {
-          if (!open) setLockTarget(null)
-        }}
-        destructive
-        title='Khóa tài khoản người dùng?'
-        desc={
-          lockTarget
-            ? `Tài khoản ${lockTarget.fullName} (${lockTarget.email}) sẽ không thể đăng nhập cho đến khi được mở khóa lại.`
-            : ''
-        }
-        confirmText='Khóa tài khoản'
-        handleConfirm={() => {
-          if (!lockTarget) return
-          onToggleLock(lockTarget.id)
-          toast.success(`Đã khóa tài khoản ${lockTarget.fullName}.`)
-          setLockTarget(null)
-        }}
-      />
     </div>
   )
 }
