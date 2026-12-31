@@ -53,4 +53,26 @@ export class PasswordResetMailer {
       html: `<p>${intro}</p><p><a href="${link.href}">Đặt lại mật khẩu</a></p><p>${note}</p>`,
     })
   }
+
+  async sendOtp(
+    email: string,
+    code: string,
+    minutes: number,
+    purpose: 'register' | 'forgot-password',
+  ) {
+    const register = purpose === 'register'
+    const intro = register
+      ? `Mã xác thực đăng ký Edunera của bạn là ${code}. Mã có hiệu lực trong ${minutes} phút.`
+      : `Mã xác thực đặt lại mật khẩu Edunera của bạn là ${code}. Mã có hiệu lực trong ${minutes} phút và chỉ dùng được một lần.`
+    const note = register
+      ? 'Nếu bạn không yêu cầu đăng ký tài khoản, hãy bỏ qua email này.'
+      : 'Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này.'
+    await this.ensureConfigured().sendMail({
+      from: this.from,
+      to: { address: email, name: '' },
+      subject: register ? 'Xác thực đăng ký Edunera' : 'Đặt lại mật khẩu Edunera',
+      text: [intro, note].join('\n\n'),
+      html: `<p>${intro}</p><p style="font-size:24px;font-weight:bold;letter-spacing:4px">${code}</p><p>${note}</p>`,
+    })
+  }
 }

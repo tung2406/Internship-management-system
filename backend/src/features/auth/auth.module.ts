@@ -5,6 +5,7 @@ import { AccountsModule } from '../accounts/accounts.module'
 import { AuthController } from './auth.controller'
 import { AuthService } from './auth.service'
 import { LoginSession } from './entities/login-session.entity'
+import { OtpCode } from './entities/otp-code.entity'
 import { PasswordReset } from './entities/password-reset.entity'
 import { JwtAuthGuard } from './guards/jwt-auth.guard'
 import { RolesGuard } from './guards/roles.guard'
@@ -20,7 +21,7 @@ import { PasswordResetMailer } from './password-reset-mailer'
 @Module({
   imports: [
     AccountsModule,
-    TypeOrmModule.forFeature([LoginSession, PasswordReset]),
+    TypeOrmModule.forFeature([LoginSession, PasswordReset, OtpCode]),
     JwtModule.register({}),
   ],
   controllers: [AuthController],

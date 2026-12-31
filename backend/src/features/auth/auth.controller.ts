@@ -19,6 +19,7 @@ import { AuthService } from './auth.service'
 import { CurrentUser } from './decorators/current-user.decorator'
 import { ForgotPasswordDto } from './dto/forgot-password.dto'
 import { LoginDto } from './dto/login.dto'
+import { SendOtpDto, VerifyOtpDto } from './dto/otp.dto'
 import { RegisterDto } from './dto/register.dto'
 import { ResetPasswordDto } from './dto/reset-password.dto'
 import { JwtAuthGuard, readBearerToken } from './guards/jwt-auth.guard'
@@ -86,6 +87,30 @@ export class AuthController {
   ) {
     checkLimit(response, this.recoveryLimiter.consume(ip, input.email), 'yêu cầu')
     return this.auth.forgotPassword(input)
+  }
+
+  @Post('otp/send')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  sendOtp(
+    @Body() input: SendOtpDto,
+    @Ip() ip: string,
+    @Res({ passthrough: true }) response: ServerResponse,
+  ) {
+    checkLimit(response, this.recoveryLimiter.consume(ip, input.email), 'yêu cầu')
+    return this.auth.sendOtp(input)
+  }
+
+  @Post('otp/verify')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  verifyOtp(
+    @Body() input: VerifyOtpDto,
+    @Ip() ip: string,
+    @Res({ passthrough: true }) response: ServerResponse,
+  ) {
+    checkLimit(response, this.recoveryLimiter.consume(ip), 'yêu cầu')
+    return this.auth.verifyOtp(input)
   }
 
   @Post('reset-password')
