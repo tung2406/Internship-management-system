@@ -1,6 +1,6 @@
 import { type SVGProps } from 'react'
 import { Root as Radio, Item } from '@radix-ui/react-radio-group'
-import { CircleCheck, RotateCcw, Settings } from 'lucide-react'
+import { CircleCheck, RotateCcw } from 'lucide-react'
 import { IconDir } from '@/assets/custom/icon-dir'
 import { IconLayoutCompact } from '@/assets/custom/icon-layout-compact'
 import { IconLayoutDefault } from '@/assets/custom/icon-layout-default'
@@ -19,7 +19,6 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
-  SheetTrigger,
 } from '@/components/ui/sheet'
 import { useDirection } from '@/context/direction-provider'
 import { type Collapsible, useLayout } from '@/context/layout-provider'
@@ -27,7 +26,17 @@ import { useTheme } from '@/context/theme-provider'
 import { cn } from '@/lib/utils'
 import { useSidebar } from './ui/sidebar'
 
-export function ConfigDrawer() {
+type ConfigDrawerProps = {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onCloseAutoFocus?: (event: Event) => void
+}
+
+export function ConfigDrawer({
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
+}: ConfigDrawerProps) {
   const { setOpen } = useSidebar()
   const { resetDir } = useDirection()
   const { resetTheme } = useTheme()
@@ -41,18 +50,11 @@ export function ConfigDrawer() {
   }
 
   return (
-    <Sheet>
-      <SheetTrigger asChild>
-        <Button
-          size='icon'
-          variant='ghost'
-          aria-label='Mở cài đặt giao diện'
-          className='rounded-full'
-        >
-          <Settings aria-hidden='true' />
-        </Button>
-      </SheetTrigger>
-      <SheetContent className='flex flex-col'>
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        className='flex flex-col'
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <SheetHeader className='pb-0 text-start'>
           <SheetTitle>Cài đặt giao diện</SheetTitle>
           <SheetDescription>
