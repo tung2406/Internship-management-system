@@ -8,21 +8,14 @@ import {
 } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
 import { AuthLayout } from '../auth-layout'
-import type { OtpPurpose } from '@/lib/api-client'
 import { UserAuthForm } from './components/user-auth-form'
 
 interface VerifyOtpProps {
   email: string
-  purpose: OtpPurpose
   redirectTo?: string
 }
 
-const PURPOSE_LABELS: Record<OtpPurpose, string> = {
-  register: 'đăng ký tài khoản',
-  'forgot-password': 'đặt lại mật khẩu',
-}
-
-export function VerifyOtp({ email, purpose, redirectTo }: VerifyOtpProps) {
+export function VerifyOtp({ email, redirectTo }: VerifyOtpProps) {
   return (
     <AuthLayout>
       <Card className='w-full shadow-none'>
@@ -31,17 +24,13 @@ export function VerifyOtp({ email, purpose, redirectTo }: VerifyOtpProps) {
             <h1>Xác thực OTP</h1>
           </CardTitle>
           <CardDescription>
-            Nhập mã 6 chữ số đã gửi đến <strong>{email}</strong> để{' '}
-            {PURPOSE_LABELS[purpose]}.
+            Nhập mã 6 chữ số đã gửi đến <strong>{email}</strong> để hoàn tất
+            đăng ký tài khoản.
           </CardDescription>
         </CardHeader>
 
         <CardContent>
-          <UserAuthForm
-            email={email}
-            purpose={purpose}
-            redirectTo={redirectTo}
-          />
+          <UserAuthForm email={email} redirectTo={redirectTo} />
         </CardContent>
 
         <CardFooter className='flex flex-col gap-4 pt-0'>

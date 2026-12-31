@@ -108,7 +108,6 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
         to: '/verify-otp',
         search: {
           email: values.email,
-          purpose: 'register',
           redirect: redirectTo,
         },
         replace: true,

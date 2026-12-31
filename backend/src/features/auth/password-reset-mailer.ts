@@ -32,9 +32,13 @@ export class PasswordResetMailer {
     })
   }
 
+  isConfigured() {
+    return !!this.transport
+  }
+
   ensureConfigured() {
     if (!this.transport) {
-      throw new ServiceUnavailableException('Tạm thời chưa thể gửi email đặt lại mật khẩu.')
+      throw new ServiceUnavailableException('Tạm thời chưa thể gửi email.')
     }
     return this.transport
   }

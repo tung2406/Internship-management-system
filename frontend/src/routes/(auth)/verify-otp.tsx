@@ -6,7 +6,6 @@ import { useAuthStore } from '@/stores/auth-store'
 
 const searchSchema = z.object({
   email: z.string().email(),
-  purpose: z.enum(['register', 'forgot-password']),
   redirect: z.string().optional(),
 })
 
@@ -22,6 +21,6 @@ export const Route = createFileRoute('/(auth)/verify-otp')({
 })
 
 function VerifyOtpRoute() {
-  const { email, purpose, redirect: redirectTo } = Route.useSearch()
-  return <VerifyOtp email={email} purpose={purpose} redirectTo={redirectTo} />
+  const { email, redirect: redirectTo } = Route.useSearch()
+  return <VerifyOtp email={email} redirectTo={redirectTo} />
 }

@@ -83,7 +83,8 @@ export class AuthService {
   }
 
   forgotPassword({ email }: ForgotPasswordDto) {
-    this.mailer.ensureConfigured()
+    // Production bắt buộc SMTP; dev không SMTP sẽ log link ra console.
+    if (process.env.NODE_ENV === 'production') this.mailer.ensureConfigured()
     // Do not let account lookup or SMTP latency reveal whether the email is registered.
     void this.sendResetLink(email).catch(() => {
       this.logger.error('Không thể tạo hoặc gửi liên kết đặt lại mật khẩu.')
@@ -94,6 +95,14 @@ export class AuthService {
   private async sendResetLink(email: string) {
     const issued = await this.issueResetToken(email)
     if (!issued) return
+
+    if (!this.mailer.isConfigured()) {
+      // Chỉ dev: không có SMTP nên log link reset ra console để còn test.
+      const link = new URL('/reset-password', process.env.FRONTEND_ORIGIN || 'http://localhost:5173')
+      link.hash = `token=${issued.token}`
+      this.logger.log(`[DEV] Liên kết đặt lại mật khẩu: ${link.href}`)
+      return
+    }
 
     try {
       await this.mailer.send(issued.recipient, issued.token, RESET_MINUTES)
@@ -132,7 +141,8 @@ export class AuthService {
   }
 
   sendOtp({ email, purpose }: SendOtpDto) {
-    this.mailer.ensureConfigured()
+    // Production bắt buộc SMTP; môi trường dev có thể chạy không SMTP (mã OTP được log ra console).
+    if (process.env.NODE_ENV === 'production') this.mailer.ensureConfigured()
     // Do not let account lookup or SMTP latency reveal whether the email is usable.
     void this.dispatchOtp(email, purpose).catch(() => {
       this.logger.error('Không thể tạo hoặc gửi mã OTP.')
@@ -167,6 +177,12 @@ export class AuthService {
       expiresAt: new Date(createdAt.getTime() + OTP_MINUTES * 60_000),
     })
 
+    if (!this.mailer.isConfigured()) {
+      // Chỉ dev: không có SMTP nên ghi mã ra log để còn test luồng OTP.
+      this.logger.log(`[DEV] Mã OTP ${purpose} cho ${key}: ${code}`)
+      return
+    }
+
     try {
       await this.mailer.sendOtp(recipient, code, OTP_MINUTES, purpose)
     } catch (error) {
@@ -180,6 +196,7 @@ export class AuthService {
     const now = new Date()
     const otp = await this.otps.findOne({
       where: { email: key, purpose, usedAt: IsNull(), expiresAt: MoreThan(now) },
+      select: { id: true, codeHash: true, attempts: true },
       order: { id: 'DESC' },
     })
     const matches =
