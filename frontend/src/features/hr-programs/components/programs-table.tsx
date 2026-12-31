@@ -17,7 +17,6 @@ import {
   X,
 } from 'lucide-react'
 import { DataTablePagination } from '@/components/data-table'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -142,12 +141,9 @@ export function ProgramsTable({
                   {item.name}
                 </p>
                 {item.pendingCount > 0 && (
-                  <Badge
-                    variant='outline'
-                    className='shrink-0 border-amber-300 bg-amber-100/50 px-1.5 py-0 text-[10px] font-semibold text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
-                  >
+                  <span className='shrink-0 text-xs font-medium text-amber-700 dark:text-amber-400'>
                     {item.pendingCount} chờ duyệt
-                  </Badge>
+                  </span>
                 )}
               </div>
               {item.description && (
@@ -212,12 +208,11 @@ export function ProgramsTable({
         cell: ({ row }) => {
           const status = row.getValue<ProgramStatus>('status')
           return (
-            <Badge
-              variant='outline'
-              className={PROGRAM_STATUS_BADGE_CLASS[status]}
+            <span
+              className={`text-sm font-medium ${PROGRAM_STATUS_BADGE_CLASS[status]}`}
             >
               {PROGRAM_STATUS_LABELS[status]}
-            </Badge>
+            </span>
           )
         },
       },

@@ -29,11 +29,9 @@ import { ADMIN_DASHBOARD } from '../data/mock-dashboard'
 import { ProfileBanner } from './profile-banner'
 
 const LOG_STATUS_CLASS = {
-  'Thành công':
-    'bg-teal-100/30 text-teal-900 border-teal-200 dark:text-teal-200 dark:border-teal-800',
-  'Cảnh báo':
-    'bg-amber-100/50 text-amber-900 border-amber-300 dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-800',
-  Lỗi: 'bg-destructive/10 text-destructive border-destructive/20 dark:bg-destructive/50 dark:text-primary',
+  'Thành công': 'text-teal-700 dark:text-teal-400',
+  'Cảnh báo': 'text-amber-700 dark:text-amber-400',
+  Lỗi: 'text-destructive',
 }
 
 export function AdminDashboard() {
@@ -90,12 +88,11 @@ export function AdminDashboard() {
                       {log.time}
                     </TableCell>
                     <TableCell>
-                      <Badge
-                        variant='outline'
-                        className={LOG_STATUS_CLASS[log.status]}
+                      <span
+                        className={`text-sm font-medium ${LOG_STATUS_CLASS[log.status]}`}
                       >
                         {log.status}
-                      </Badge>
+                      </span>
                     </TableCell>
                   </TableRow>
                 ))}
