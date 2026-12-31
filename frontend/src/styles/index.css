@@ -126,9 +126,38 @@ html[data-shell-animated='true'] header .animate-stagger-in {
   animation: btn-error-shake 280ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
 }
 
+@keyframes edunera-tile-flip {
+  0%,
+  16% {
+    transform: perspective(64px) rotateY(0deg) translateY(0) scale(1);
+    opacity: 1;
+  }
+  42% {
+    transform: perspective(64px) rotateY(180deg) translateY(-1.1px) scale(0.76);
+    opacity: 0.38;
+  }
+  66% {
+    transform: perspective(64px) rotateY(360deg) translateY(0.5px) scale(1.05);
+    opacity: 1;
+  }
+  82%,
+  100% {
+    transform: perspective(64px) rotateY(360deg) translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-edunera-tile {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: edunera-tile-flip 1.25s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  animation-delay: calc(var(--tile-index, 0) * 105ms);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-stagger-in,
-  .animate-btn-shake {
+  .animate-btn-shake,
+  .animate-edunera-tile {
     animation: none;
   }
 }
