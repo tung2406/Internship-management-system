@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Not, QueryFailedError, Repository } from 'typeorm'
+import { Not, Repository } from 'typeorm'
+import { getMySqlErrorCode } from '../../database/mysql-error'
 import { CreateDepartmentDto } from './dto/create-department.dto'
 import { ListDepartmentsDto } from './dto/list-departments.dto'
 import { UpdateDepartmentDto } from './dto/update-department.dto'
@@ -51,7 +52,7 @@ export class DepartmentsService {
       )
     } catch (error) {
       // The unique indexes also protect concurrent create requests.
-      if (error instanceof QueryFailedError && error.driverError?.code === 'ER_DUP_ENTRY') {
+      if (getMySqlErrorCode(error) === 'ER_DUP_ENTRY') {
         throw new ConflictException('Mã hoặc tên phòng ban đã tồn tại.')
       }
       throw error
@@ -89,7 +90,7 @@ export class DepartmentsService {
       const result = await this.departments.update(id, changes)
       if (result.affected === 0) throw new NotFoundException('Phòng ban không tồn tại.')
     } catch (error) {
-      if (error instanceof QueryFailedError && error.driverError?.code === 'ER_DUP_ENTRY') {
+      if (getMySqlErrorCode(error) === 'ER_DUP_ENTRY') {
         throw new ConflictException('Mã hoặc tên phòng ban đã tồn tại.')
       }
       throw error
@@ -108,7 +109,7 @@ export class DepartmentsService {
         throw new NotFoundException('Phòng ban không tồn tại.')
       }
     } catch (error) {
-      if (error instanceof QueryFailedError && error.driverError?.code === 'ER_ROW_IS_REFERENCED_2') {
+      if (getMySqlErrorCode(error) === 'ER_ROW_IS_REFERENCED_2') {
         throw new ConflictException('Không thể xóa phòng ban còn mentor hoặc chương trình liên kết.')
       }
       throw error

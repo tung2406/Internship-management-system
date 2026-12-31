@@ -87,6 +87,21 @@ test('create translates concurrent duplicate and deleted-department errors witho
   }
 })
 
+test('create preserves unrecognized database errors and plain objects with matching codes', async context => {
+  const malformed = new QueryFailedError('SQL', [], new Error('failure'))
+  malformed.driverError = undefined
+  for (const failure of [
+    { driverError: { code: 'ER_DUP_ENTRY' } },
+    { driverError: { code: 'ER_NO_REFERENCED_ROW_2' } },
+    new QueryFailedError('SQL', [], Object.assign(new Error('Deadlock'), { code: 'ER_LOCK_DEADLOCK' })),
+    malformed,
+  ]) {
+    const { service, programs } = setup(context)
+    programs.save.mock.mockImplementation(async () => { throw failure })
+    await assert.rejects(service.create(input), error => error === failure)
+  }
+})
+
 test('create preserves unrelated database failures', async context => {
   const { service, programs } = setup(context)
   const failure = new Error('Connection lost')

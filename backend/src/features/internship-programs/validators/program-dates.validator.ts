@@ -17,6 +17,18 @@ export function isProgramDate(value: unknown): value is string {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
 }
 
+@ValidatorConstraint({ name: 'programDate', async: false })
+export class ProgramDateValidator implements ValidatorConstraintInterface {
+  validate(value: unknown): boolean {
+    return isProgramDate(value)
+  }
+
+  defaultMessage(args: ValidationArguments): string {
+    const field = args.property === 'startDate' ? 'Ngày bắt đầu' : 'Ngày kết thúc'
+    return `${field} phải là ngày hợp lệ theo định dạng YYYY-MM-DD.`
+  }
+}
+
 @ValidatorConstraint({ name: 'programStartDate', async: false })
 export class ProgramStartDateValidator implements ValidatorConstraintInterface {
   validate(value: unknown): boolean {

@@ -24,7 +24,7 @@ test('list DTO defaults, trims and normalizes repeated or single filters without
   assert.deepEqual(dto.departmentIds, [2, 3])
   assert.equal(dto.page, 2)
   assert.equal(dto.pageSize, 100)
-  for (const status of ['NHAP', 'TIEP_NHAN', 'BAT_DAU', 'DA_KET_THUC']) {
+  for (const status of ['NHAP', 'TIEP_NHAN', 'BAT_DAU', 'DA_KET_THUC', 'HUY']) {
     const single = plainToInstance(ListInternshipProgramsDto, { statuses: status, departmentIds: '2147483647' })
     assert.deepEqual(await validate(single, options), [])
     assert.deepEqual(single.statuses, [status])

@@ -60,9 +60,9 @@ test('create rejects past starts, equal dates and reversed dates', async context
   }
 })
 
-test('create rejects started, ended, old, missing and unknown statuses', async context => {
+test('create rejects started, ended, cancelled, old, missing and unknown statuses', async context => {
   freeze(context)
-  for (const status of ['BAT_DAU', 'DA_KET_THUC', 'DANG_MO', '', 'hr', undefined, null, 1, ['NHAP']]) {
+  for (const status of ['BAT_DAU', 'DA_KET_THUC', 'HUY', 'DANG_MO', '', 'hr', undefined, null, 1, ['NHAP']]) {
     assert.ok((await validateBody({ ...body, status })).some(error => error.property === 'status'))
   }
 })
