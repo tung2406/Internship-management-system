@@ -1,8 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { ChevronsUpDown } from 'lucide-react'
-import { sidebarData } from '@/components/layout/data/sidebar-data'
 import { SignOutDialog } from '@/components/sign-out-dialog'
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -13,7 +12,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { getProfileInitials, useMyProfile } from '@/features/profile/api'
 import useDialogState from '@/hooks/use-dialog-state'
+import { useAuthStore } from '@/stores/auth-store'
 
 type ProfileDropdownProps = {
   variant?: 'compact' | 'expanded'
@@ -21,7 +22,12 @@ type ProfileDropdownProps = {
 
 export function ProfileDropdown({ variant = 'compact' }: ProfileDropdownProps) {
   const [open, setOpen] = useDialogState()
-  const { user } = sidebarData
+  const authEmail = useAuthStore(s => s.auth.user?.email ?? '')
+  const { data: profile } = useMyProfile()
+
+  const displayName = profile?.fullName || authEmail || 'Tài khoản'
+  const displayEmail = profile?.email || authEmail
+  const initials = getProfileInitials(profile?.fullName || authEmail)
 
   return (
     <>
@@ -33,15 +39,16 @@ export function ProfileDropdown({ variant = 'compact' }: ProfileDropdownProps) {
               className='h-10 gap-2.5 rounded-lg border bg-muted/25 px-2 text-start'
             >
               <Avatar className='h-8 w-8 rounded-lg'>
-                <AvatarImage src={user.avatar} alt={user.name} />
-                <AvatarFallback className='rounded-lg'>SN</AvatarFallback>
+                <AvatarFallback className='rounded-lg bg-brand/15 font-semibold text-brand-strong'>
+                  {initials}
+                </AvatarFallback>
               </Avatar>
               <div className='hidden flex-col leading-tight sm:flex'>
                 <span className='truncate text-sm font-semibold'>
-                  {user.name}
+                  {displayName}
                 </span>
                 <span className='truncate text-xs font-normal text-muted-foreground'>
-                  {user.email}
+                  {displayEmail}
                 </span>
               </div>
               <ChevronsUpDown className='hidden size-4 text-muted-foreground sm:block' />
@@ -49,8 +56,9 @@ export function ProfileDropdown({ variant = 'compact' }: ProfileDropdownProps) {
           ) : (
             <Button variant='ghost' className='relative h-8 w-8 rounded-full'>
               <Avatar className='h-8 w-8'>
-                <AvatarImage src={user.avatar} alt={user.name} />
-                <AvatarFallback>SN</AvatarFallback>
+                <AvatarFallback className='bg-brand/15 font-semibold text-brand-strong'>
+                  {initials}
+                </AvatarFallback>
               </Avatar>
             </Button>
           )}
@@ -58,9 +66,9 @@ export function ProfileDropdown({ variant = 'compact' }: ProfileDropdownProps) {
         <DropdownMenuContent className='w-56' align='end' forceMount>
           <DropdownMenuLabel className='font-normal'>
             <div className='flex flex-col gap-1.5'>
-              <p className='text-sm leading-none font-medium'>{user.name}</p>
+              <p className='text-sm leading-none font-medium'>{displayName}</p>
               <p className='text-xs leading-none text-muted-foreground'>
-                {user.email}
+                {displayEmail}
               </p>
             </div>
           </DropdownMenuLabel>
