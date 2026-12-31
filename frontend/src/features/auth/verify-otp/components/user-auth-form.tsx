@@ -16,25 +16,33 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import {
-  sendOtpApi,
-  verifyOtpApi,
-  type OtpPurpose,
-} from '@/lib/api-client'
+import { registerApi, sendOtpApi, verifyOtpApi } from '@/lib/api-client'
 import { getServerErrorMessage } from '@/lib/handle-server-error'
+import { PENDING_REGISTRATION_KEY } from '../../utils'
 import { verifyOtpSchema, type VerifyOtpFormValues } from '../data/schema'
 
 interface UserAuthFormProps {
   email: string
-  purpose: OtpPurpose
   redirectTo?: string
 }
 
 const RESEND_COOLDOWN_SECONDS = 60
 
-const PURPOSE_REDIRECTS: Record<OtpPurpose, string> = {
-  register: '/sign-up',
-  'forgot-password': '/forgot-password',
+interface PendingRegistration {
+  email: string
+  password: string
+  hoTen: string
+  soDienThoai: string
+  ngaySinh: string
+  gioiTinh: 'NAM' | 'NU' | 'KHAC'
+  soCanCuoc: string
+}
+
+function getSignUpErrorMessage(error: unknown): string {
+  if (error instanceof AxiosError && error.response?.status === 409) {
+    return 'Email hoặc số căn cước đã được sử dụng.'
+  }
+  return getServerErrorMessage(error, 'Đăng ký thất bại. Vui lòng thử lại sau.')
 }
 
 function getOtpErrorMessage(error: unknown): string {
@@ -44,7 +52,7 @@ function getOtpErrorMessage(error: unknown): string {
   return getServerErrorMessage(error, 'Xác thực OTP thất bại. Vui lòng thử lại sau.')
 }
 
-export function UserAuthForm({ email, purpose, redirectTo }: UserAuthFormProps) {
+export function UserAuthForm({ email, redirectTo }: UserAuthFormProps) {
   const navigate = useNavigate()
   const [serverError, setServerError] = useState<string | null>(null)
   const [cooldown, setCooldown] = useState(0)
@@ -62,21 +70,43 @@ export function UserAuthForm({ email, purpose, redirectTo }: UserAuthFormProps) 
 
   const { mutate, isPending } = useMutation({
     mutationFn: (values: VerifyOtpFormValues) =>
-      verifyOtpApi({ email, purpose, code: values.code }),
-    onSuccess: () => {
-      toast.success('Xác thực thành công.')
-      navigate({
-        href: redirectTo || PURPOSE_REDIRECTS[purpose],
-        replace: true,
-      })
+      verifyOtpApi({ email, purpose: 'register', code: values.code }),
+    onSuccess: async () => {
+      await completeRegistration()
     },
     onError: error => {
       setServerError(getOtpErrorMessage(error))
     },
   })
 
+  async function completeRegistration() {
+    const raw = sessionStorage.getItem(PENDING_REGISTRATION_KEY)
+    sessionStorage.removeItem(PENDING_REGISTRATION_KEY)
+    if (!raw) {
+      navigate({ to: '/sign-up', replace: true })
+      return
+    }
+    try {
+      const values = JSON.parse(raw) as PendingRegistration
+      await registerApi({
+        email: values.email,
+        password: values.password,
+        fullName: values.hoTen,
+        phoneNumber: values.soDienThoai,
+        dateOfBirth: values.ngaySinh,
+        gender: values.gioiTinh,
+        identityNumber: values.soCanCuoc,
+      })
+      toast.success('Đăng ký thành công. Vui lòng đăng nhập.')
+      navigate({ to: '/sign-in', search: { redirect: redirectTo }, replace: true })
+    } catch (error) {
+      toast.error(getSignUpErrorMessage(error))
+      navigate({ to: '/sign-up', replace: true })
+    }
+  }
+
   const { mutate: resend, isPending: isResending } = useMutation({
-    mutationFn: () => sendOtpApi({ email, purpose }),
+    mutationFn: () => sendOtpApi({ email, purpose: 'register' }),
     onSuccess: () => {
       setCooldown(RESEND_COOLDOWN_SECONDS)
       toast.success('Đã gửi lại mã OTP. Vui lòng kiểm tra email.')
