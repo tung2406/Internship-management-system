@@ -33,6 +33,11 @@ export interface ListInternshipProgramsParams {
   pageSize: number
 }
 
+type SavedProgram = Omit<
+  InternshipProgramItem,
+  'departmentName' | 'enrolledCount' | 'pendingCount'
+>
+
 export interface ListInternshipProgramsResponse {
   items: InternshipProgramItem[]
   total: number
@@ -123,7 +128,7 @@ export async function listInternshipPrograms(
 export async function createInternshipProgram(
   input: CreateInternshipProgramInput
 ) {
-  const { data } = await apiClient.post<InternshipProgramItem>(
+  const { data } = await apiClient.post<SavedProgram>(
     '/internship-programs',
     input
   )
@@ -134,7 +139,7 @@ export async function updateInternshipProgram(
   id: number,
   input: UpdateInternshipProgramInput
 ) {
-  const { data } = await apiClient.patch<InternshipProgramItem>(
+  const { data } = await apiClient.patch<SavedProgram>(
     `/internship-programs/${id}`,
     input
   )

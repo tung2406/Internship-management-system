@@ -3,65 +3,25 @@ import { Link } from '@tanstack/react-router'
 import { AlertCircle, RefreshCw } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { apiClient } from '@/lib/api-client'
+import {
+  PROGRAM_STATUS_BADGE_CLASS,
+  PROGRAM_STATUS_LABELS,
+  internshipProgramsQueryKey,
+  listInternshipPrograms,
+} from '@/features/hr-programs/api'
 import { getServerErrorMessage } from '@/lib/handle-server-error'
-
-type OpenProgramStatus = 'TIEP_NHAN' | 'BAT_DAU'
-
-type OpenProgramItem = {
-  id: number
-  code: string
-  name: string
-  departmentName: string
-  studentCapacity: number
-  enrolledCount: number
-  pendingCount: number
-  status: OpenProgramStatus
-  startDate: string | null
-  endDate: string | null
-}
-
-type OpenProgramsResponse = {
-  items: OpenProgramItem[]
-  total: number
-  page: number
-  pageSize: number
-}
-
-const STATUS_LABEL: Record<OpenProgramStatus, string> = {
-  TIEP_NHAN: 'Tiếp nhận',
-  BAT_DAU: 'Đã bắt đầu',
-}
-
-const STATUS_CLASS: Record<OpenProgramStatus, string> = {
-  TIEP_NHAN: 'text-teal-700 dark:text-teal-400',
-  BAT_DAU: 'text-brand-strong',
-}
-
-async function fetchLatestOpenPrograms(): Promise<OpenProgramsResponse> {
-  const query = new URLSearchParams()
-  query.append('statuses', 'TIEP_NHAN')
-  query.append('statuses', 'BAT_DAU')
-  query.set('page', '1')
-  query.set('pageSize', '3')
-
-  const { data } = await apiClient.get<OpenProgramsResponse>(
-    `/internship-programs?${query.toString()}`
-  )
-  return data
-}
 
 export function OpenProgramsCard() {
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ['internship-programs', 'hr-dashboard-latest-open'],
-    queryFn: fetchLatestOpenPrograms,
+    queryKey: [...internshipProgramsQueryKey, 'hr-dashboard-latest-open'],
+    queryFn: () =>
+      listInternshipPrograms({
+        statuses: ['TIEP_NHAN', 'BAT_DAU'],
+        page: 1,
+        pageSize: 3,
+      }),
     staleTime: 60_000,
   })
 
@@ -134,7 +94,7 @@ export function OpenProgramsCard() {
                 <div className='flex items-start justify-between gap-2'>
                   <div className='min-w-0'>
                     <div className='flex flex-wrap items-center gap-1.5'>
-                      <span className='text-xs font-semibold tabular-nums text-brand-strong'>
+                      <span className='text-xs font-semibold text-brand-strong tabular-nums'>
                         {program.code}
                       </span>
                       {program.pendingCount > 0 && (
@@ -151,16 +111,17 @@ export function OpenProgramsCard() {
                     </p>
                   </div>
                   <span
-                    className={`shrink-0 text-xs font-medium ${STATUS_CLASS[program.status]}`}
+                    className={`shrink-0 text-xs font-medium ${PROGRAM_STATUS_BADGE_CLASS[program.status]}`}
                   >
-                    {STATUS_LABEL[program.status]}
+                    {PROGRAM_STATUS_LABELS[program.status]}
                   </span>
                 </div>
 
                 <div className='space-y-1'>
                   <div className='flex items-center justify-between text-xs tabular-nums'>
                     <span className='text-muted-foreground'>
-                      Đã duyệt: {program.enrolledCount}/{program.studentCapacity}
+                      Đã duyệt: {program.enrolledCount}/
+                      {program.studentCapacity}
                     </span>
                     <span className='font-medium text-foreground'>{pct}%</span>
                   </div>

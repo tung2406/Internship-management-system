@@ -38,14 +38,7 @@ export function AdminDashboard() {
   return (
     <div className='space-y-6'>
       {/* Profile Summary Banner */}
-      <ProfileBanner
-        fullName='Nguyễn Minh Quân'
-        initials='MQ'
-        roleLabel='Quản trị hệ thống (Admin)'
-        email='quan.nguyen@edunera.vn'
-        department='Quản trị hệ thống'
-        meta='Toàn quyền cấu hình & giám sát hệ thống'
-      />
+      <ProfileBanner />
 
       {/* Audit Log (US42) + Integration Sync Status (US37, US38) */}
       <div className='grid gap-6 lg:grid-cols-12'>

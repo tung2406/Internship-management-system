@@ -32,6 +32,7 @@ import {
   type Department,
 } from '../api'
 import { isServerOrNetworkError } from '@/lib/handle-server-error'
+import { internshipProgramsQueryKey } from '@/features/hr-programs/api'
 
 const schema = z.object({
   code: z
@@ -71,7 +72,10 @@ export function DepartmentForm({
         department?.id
       ),
     onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: departmentQueryKey })
+      await Promise.all([
+        client.invalidateQueries({ queryKey: departmentQueryKey }),
+        client.invalidateQueries({ queryKey: internshipProgramsQueryKey }),
+      ])
       toast.success(department ? 'Đã cập nhật phòng ban.' : 'Đã tạo phòng ban.')
       onClose()
     },

@@ -59,6 +59,7 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
   })
 
   const { mutate, isPending } = useMutation({
+    gcTime: 0,
     mutationFn: (values: SignInFormValues) => loginApi(values),
     onSuccess: (data, variables) => {
       if ('otpRequired' in data) {
@@ -129,7 +130,12 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
                 <button
                   type='button'
                   disabled={isPending}
-                  onClick={() => navigate({ href: '/forgot-password' })}
+                  onClick={() =>
+                    navigate({
+                      to: '/forgot-password',
+                      search: { redirect: redirectTo },
+                    })
+                  }
                   className='rounded-xs text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50'
                 >
                   Quên mật khẩu?

@@ -104,6 +104,11 @@ export function ProgramApplicantsSheet({
               </SheetDescription>
             </SheetHeader>
 
+            <p className='rounded-md bg-muted p-3 text-sm'>
+              Danh sách bên dưới là dữ liệu mẫu. Thao tác duyệt hoặc từ chối
+              chỉ để xem thử và không thay đổi hồ sơ thực tế.
+            </p>
+
             <Tabs
               value={tab}
               onValueChange={val => setTab(val as FilterTab)}
@@ -302,7 +307,7 @@ export function ProgramApplicantsSheet({
                     </span>
                   </div>
                   <span className='text-xs text-muted-foreground'>
-                    Bản xem nhanh (mock)
+                    Bản xem nhanh (dữ liệu mẫu)
                   </span>
                 </div>
               </div>

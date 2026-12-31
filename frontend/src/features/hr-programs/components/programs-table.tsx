@@ -243,7 +243,7 @@ export function ProgramsTable({
                 <DropdownMenuContent align='end' className='w-60'>
                   <DropdownMenuItem onClick={() => onSelect(item)}>
                     <Users className='size-4' />
-                    Xem TTS đăng ký
+                    Xem hồ sơ mẫu
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     disabled={!editable}

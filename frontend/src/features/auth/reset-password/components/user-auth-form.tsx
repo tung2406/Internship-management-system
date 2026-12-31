@@ -28,7 +28,13 @@ import {
   type ResetPasswordFormValues,
 } from '../data/schema'
 
-export function UserAuthForm({ token }: { token: string }) {
+export function UserAuthForm({
+  token,
+  redirectTo,
+}: {
+  token: string
+  redirectTo?: string
+}) {
   const navigate = useNavigate()
   const form = useForm<ResetPasswordFormValues>({
     resolver: zodResolver(resetPasswordSchema),
@@ -51,7 +57,11 @@ export function UserAuthForm({ token }: { token: string }) {
         window.location.replace('/sign-in')
         return
       }
-      navigate({ to: '/sign-in', replace: true })
+      navigate({
+        to: '/sign-in',
+        search: { redirect: redirectTo },
+        replace: true,
+      })
     },
   })
 

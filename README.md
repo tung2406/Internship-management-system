@@ -121,7 +121,9 @@ npm run dev:frontend
 | `GET /api/profile/me` | Trả thông tin hồ sơ hiện tại, CCCD đã che; yêu cầu đăng nhập. |
 | `GET /api/departments` | Cả bốn vai trò đã đăng nhập được xem danh sách phòng ban. |
 | `POST /api/departments`, `PATCH /api/departments/:id`, `DELETE /api/departments/:id` | `QUAN_TRI` và `HR` được thêm, sửa, xóa phòng ban. |
+| `GET /api/accounts` | Chỉ `QUAN_TRI` được xem danh sách tài khoản với CCCD đã che. |
 | `POST /api/accounts` | Chỉ `QUAN_TRI` được tạo tài khoản `HR`, `MENTOR` hoặc `THUC_TAP_SINH`. |
+| `GET`, `POST /api/internship-programs`, `PATCH`, `DELETE /api/internship-programs/:id` | Chỉ `HR` được xem và quản lý chương trình thực tập. |
 | [`GET /api/health`](http://localhost:3000/api/health) | HTTP 200 nếu API đang chạy |
 | [`GET /api/health/db`](http://localhost:3000/api/health/db) | HTTP 200 nếu kết nối MySQL thành công, HTTP 503 nếu không kết nối được |
 
@@ -155,7 +157,9 @@ Họ tên phải có nội dung và dài tối đa 150 ký tự sau khi bỏ kho
 
 Sau khi xác thực OTP, backend tự gán vai trò `THUC_TAP_SINH` và ghi vào `tai_khoan`. Bảng `thuc_tap_sinh` cần mã sinh viên, trường và ngành nên chưa tạo bản ghi ở bước đăng ký.
 
-### Admin tạo tài khoản
+### Admin xem và tạo tài khoản
+
+Trang `/admin/accounts` gọi `GET /api/accounts` để xem tài khoản HR, Mentor và thực tập sinh. API tìm theo họ tên hoặc email, lọc theo vai trò và trạng thái, sắp xếp và phân trang trên máy chủ. Mỗi dòng trong `items` gồm `id`, `fullName`, `email`, `identityNumber` đã che hoặc `null`, `role`, `status` (`HOAT_DONG` hoặc `KHOA`) và `createdAt`. Sau khi tạo thành công, giao diện tải lại danh sách theo bộ lọc hiện tại. Chưa có API khóa, mở khóa hoặc đặt lại mật khẩu thay người khác.
 
 Admin đã đăng nhập gọi `POST /api/accounts` với Access Token dạng Bearer. Các trường bắt buộc gồm `email`, `password`, `fullName` và `role`. Admin chỉ được chọn `HR`, `MENTOR` hoặc `THUC_TAP_SINH`. Backend không cho phép chỉ định vai trò `QUAN_TRI` qua API này.
 
@@ -178,7 +182,7 @@ API trả HTTP 201 với `{"message":"Tạo tài khoản thành công."}`. Trả
 
 Phản hồi có các trường chung `accountNo`, `fullName`, `email`, `phoneNumber`, `dateOfBirth`, `gender`, `identityNumber` và `role`. Với vai trò `THUC_TAP_SINH`, API trả thêm `intern` (mã sinh viên, trường, ngành) và `internships` dạng danh sách (hồ sơ, chương trình, mentor). Với `MENTOR`, API trả `mentor` và `department`. `HR` và `QUAN_TRI` chỉ có thông tin chung. Nếu tài khoản chưa có bản ghi hồ sơ intern/mentor, phần tương ứng là `null`; intern không có hồ sơ thực tập thì `internships` là mảng rỗng. Endpoint này hiện chỉ đọc, chưa có API sửa hoặc xóa.
 
-`address`, `bio` và ảnh đại diện đang có trong dữ liệu mock của giao diện nhưng chưa có cột trong schema nên API không trả các trường đó; frontend cũng cần được nối riêng với API này.
+Dashboard, menu tài khoản và trang `/profile` dùng chung `GET /api/profile/me`. Mục **Đổi mật khẩu** yêu cầu xác nhận đăng xuất rồi chuyển tới luồng khôi phục qua OTP. Các thống kê mẫu trên dashboard, trang xem trước của thực tập sinh và danh sách hồ sơ mẫu trong chương trình chưa có API tương ứng.
 
 Ví dụ phần dữ liệu bổ sung cho thực tập sinh:
 
@@ -205,7 +209,7 @@ Ví dụ phần dữ liệu bổ sung cho thực tập sinh:
         "id": 8,
         "code": "INT-01",
         "name": "Frontend",
-        "status": "DANG_MO",
+        "status": "TIEP_NHAN",
         "startDate": "2026-01-01",
         "endDate": "2026-03-31"
       },
@@ -379,7 +383,7 @@ export class ReportsController {
 - API chỉ cần đăng nhập dùng `@UseGuards(JwtAuthGuard)`. `@CurrentUser()` trả về `accountNo`, `email`, `role` và `exp`.
 - Khi giới hạn quyền, đặt `JwtAuthGuard` trước `RolesGuard`. Người dùng cần có một trong các vai trò ghi trong `@Roles(...)`. Kể cả `QUAN_TRI` cũng cần được liệt kê nếu được phép truy cập.
 - `@Roles` ở phương thức thay thế danh sách trên controller. [DepartmentsController](backend/src/features/departments/departments.controller.ts) đặt quyền mặc định cho `QUAN_TRI` và `HR`, đồng thời mở quyền đọc cho cả bốn vai trò.
-- [InternshipProgramsController](backend/src/features/internship-programs/internship-programs.controller.ts) chỉ cho phép tài khoản `HR` tạo chương trình thực tập. API trả 401 khi thiếu xác thực và 403 khi sai vai trò.
+- [InternshipProgramsController](backend/src/features/internship-programs/internship-programs.controller.ts) chỉ cho phép tài khoản `HR` xem, tạo, cập nhật và xóa chương trình thực tập. API trả 401 khi thiếu xác thực và 403 khi sai vai trò.
 
 ## 4. Kiểm thử và build
 
@@ -400,7 +404,7 @@ Bật MySQL local, cấu hình kết nối trong `.env` theo mục 2 và giữ n
 npm run test:auth
 ```
 
-[Bộ kiểm thử Auth](backend/integration/auth.mjs) tự khởi động NestJS, chạy migration trên `intern_management_auth_test` và gọi API qua Axios của frontend. Mỗi ca chỉ dọn dữ liệu của tài khoản vừa tạo. Bộ test chặn thư tại provider, lấy mã từ mẫu đã render và kiểm tra gửi lại, xác thực đồng thời, reset và thu hồi phiên. Không cần API key hoặc máy chủ thư thật.
+[Bộ kiểm thử tích hợp](backend/integration/auth.mjs) tự khởi động NestJS, chạy migration trên `intern_management_auth_test` và gọi API qua Axios của frontend. Các ca kiểm thử bao gồm xác thực OTP, thu hồi phiên, quản trị tài khoản, hồ sơ, đổi tên phòng ban và hủy chương trình. Mỗi ca chỉ dọn dữ liệu do chính nó tạo. Bộ test chặn thư tại provider và lấy mã từ mẫu đã render. Không cần API key hoặc máy chủ thư thật.
 
 Để thử thủ công, chạy `npm run start:auth-test`. API test dùng `http://127.0.0.1:3100/api`, nhận `Origin: http://127.0.0.1:5174` và gửi thư tới SMTP local ở `127.0.0.1:1025`. Access Token có hạn 15 giây, Refresh Token có hạn 1 giờ. Mỗi lần khởi động lại server test cần đăng nhập lại.
 
@@ -448,6 +452,8 @@ Migration [CreatePasswordResets](backend/src/database/migrations/1798618000000-C
 
 Migration [CreateOtp](backend/src/database/migrations/1798704000000-CreateOtp.ts) chỉ thêm bảng `xac_thuc_otp`. Với schema nhập SQL, chạy câu `CREATE TABLE` trong `up` nếu bảng chưa tồn tại. Mỗi email và mục đích có tối đa một yêu cầu. Bảng lưu HMAC-SHA256 của mã và dữ liệu đăng ký tạm với mật khẩu đã băm bcrypt. Xác thực thành công sẽ xóa yêu cầu. Mỗi lần cấp mã dọn các yêu cầu đã hết hạn. Chạy `npm run migration:revert -w backend` khi đây là migration gần nhất để xóa bảng OTP và các yêu cầu còn chờ, sau đó dùng lại backend tương ứng. Tài khoản và phiên hiện có được giữ nguyên.
 
+Sau khi cập nhật từ `develop`, chạy `npm run migration:run -w backend` ngay cả khi đã có bảng OTP. [AddCancelledProgramStatus](backend/src/database/migrations/1798704000000-AddCancelledProgramStatus.ts) và `CreateOtp` có cùng mốc thời gian nhưng là hai migration riêng. Migration chương trình mở rộng ràng buộc trạng thái để chấp nhận `HUY` và giữ nguyên dữ liệu hiện có. Chỉ hoàn tác được migration này khi không có chương trình đã hủy. Kiểm tra tên migration chạy cuối trong bảng `migrations` trước khi hoàn tác.
+
 Đặt entity trong thư mục tính năng, đặt tên theo mẫu `*.entity.ts`. Đăng ký entity trong module của tính năng bằng `TypeOrmModule.forFeature([Entity])` để sử dụng repository qua `@InjectRepository(Entity)`.
 
 Schema được quản lý bằng migration với `synchronize: false`. Sau khi thêm hoặc sửa entity, tạo migration từ thư mục gốc khi MySQL đang chạy.
@@ -480,10 +486,11 @@ backend/
       migrations/          Các migration
     health/               Module kiểm tra trạng thái API và MySQL
     features/
-      accounts/           Entity, AccountsService và API admin tạo tài khoản
+      accounts/           Entity, AccountsService và API admin xem, tạo tài khoản
       auth/               Đăng ký, đăng nhập, OTP, phiên, JWT, Guard và Decorator dùng chung
       mail/               MailService, MailerSendProvider và các mẫu email
       departments/        Quản lý phòng ban và ví dụ phân quyền theo vai trò
+      internship-programs/ Quản lý chương trình thực tập dành cho HR
       profile/            Đọc hồ sơ tài khoản hiện tại và các quan hệ theo vai trò
     shared/               Hàm băm và kiểm tra mật khẩu bằng bcrypt
   test/                   Kiểm thử backend

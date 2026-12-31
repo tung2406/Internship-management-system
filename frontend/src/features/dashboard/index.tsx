@@ -21,7 +21,11 @@ export function DashboardPage() {
   return (
     <PageLayout
       title='Dashboard'
-      description='Tổng quan số liệu và công việc của bạn.'
+      description={
+        role === 'hr'
+          ? 'Hồ sơ và chương trình đang mở dùng dữ liệu hệ thống. Các thống kê khác là dữ liệu mẫu.'
+          : 'Hồ sơ dùng dữ liệu hệ thống. Các thống kê và công việc bên dưới là dữ liệu mẫu.'
+      }
     >
       <Dashboard />
     </PageLayout>

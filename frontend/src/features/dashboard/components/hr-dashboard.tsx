@@ -68,14 +68,7 @@ export function HrDashboard() {
       </div>
 
       {/* Profile Summary Banner */}
-      <ProfileBanner
-        fullName='Lê Thảo Vy'
-        initials='TV'
-        roleLabel='Nhân sự (HR)'
-        email='vy.le@edunera.vn'
-        department='Phòng Nhân sự (HR)'
-        meta='Quản lý 3 chương trình thực tập đang mở'
-      />
+      <ProfileBanner />
 
       {/* Operational Cards: Attendance Today (US22), Contracts (US9, US10), Final Eval Summary (US20) */}
       <div className='grid gap-6 lg:grid-cols-3'>

@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { PaginationState, SortingState } from '@tanstack/react-table'
 import { AlertCircle, Plus, RefreshCw } from 'lucide-react'
-import { toast } from 'sonner'
 import { HeaderActions } from '@/components/header-actions'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
@@ -10,6 +9,7 @@ import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { useAuthStore } from '@/stores/auth-store'
 import {
   accountError,
   accountsQueryKey,
@@ -19,6 +19,7 @@ import {
   type ManagedAccountStatus,
 } from './api'
 import { AccountsTable } from './components/accounts-table'
+import { CreateAccountDialog } from './components/create-account-dialog'
 
 const SORTABLE_FIELDS = new Set<AccountSortBy>([
   'fullName',
@@ -29,6 +30,8 @@ const SORTABLE_FIELDS = new Set<AccountSortBy>([
 ])
 
 export function AdminAccountsPage() {
+  const [creating, setCreating] = useState(false)
+  const accountNo = useAuthStore(s => s.auth.user?.accountNo)
   const [searchKeyword, setSearchKeyword] = useState('')
   const [appliedSearch, setAppliedSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState<ManagedAccountRole | 'ALL'>(
@@ -55,6 +58,7 @@ export function AdminAccountsPage() {
   const accountsQuery = useQuery({
     queryKey: [
       ...accountsQueryKey,
+      accountNo,
       appliedSearch,
       roleFilter,
       statusFilter,
@@ -121,9 +125,7 @@ export function AdminAccountsPage() {
             </p>
           </div>
           <Button
-            onClick={() =>
-              toast.info('Modal tạo tài khoản mới sẽ được gắn tại nhánh KAN-39.')
-            }
+            onClick={() => setCreating(true)}
             className='w-fit gap-2 bg-brand-strong text-brand-foreground hover:bg-brand-strong-hover'
           >
             <Plus className='size-4' />
@@ -189,6 +191,7 @@ export function AdminAccountsPage() {
           />
         </div>
       </Main>
+      {creating && <CreateAccountDialog onClose={() => setCreating(false)} />}
     </>
   )
 }

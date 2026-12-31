@@ -27,7 +27,9 @@ export const Route = createFileRoute('/(auth)/verify-otp')({
     const { otp } = Route.useRouteContext()
     const { redirect: redirectTo } = Route.useSearch()
     const navigate = Route.useNavigate()
-    if (resetToken) return <ResetPassword token={resetToken} />
+    if (resetToken) {
+      return <ResetPassword token={resetToken} redirectTo={redirectTo} />
+    }
     if (!otp) {
       return (
         <Navigate

@@ -5,12 +5,15 @@ import { after, afterEach, before, beforeEach, test } from 'node:test'
 import axios from 'axios'
 import { DataSource } from 'typeorm'
 import { createServer } from 'vite'
+import { AccountsService } from '../dist/features/accounts/accounts.service.js'
 import { Account } from '../dist/features/accounts/entities/account.entity.js'
 import { LoginSession } from '../dist/features/auth/entities/login-session.entity.js'
 import { PasswordReset } from '../dist/features/auth/entities/password-reset.entity.js'
 import { Otp } from '../dist/features/auth/entities/otp.entity.js'
 import { OtpRateLimiter } from '../dist/features/auth/login-rate-limiter.js'
 import { MailerSendProvider } from '../dist/features/mail/mailersend.provider.js'
+import { Department } from '../dist/features/departments/entities/department.entity.js'
+import { InternshipProgram } from '../dist/features/internship-programs/entities/internship-program.entity.js'
 import { origin, startAuthApp } from './auth-app.cjs'
 
 const root = resolve(import.meta.dirname, '../../frontend')
@@ -174,6 +177,95 @@ test('Registration, login, CORS and protected routes match the frontend contract
   await assert.rejects(api.apiClient.post('/departments', {}), { status: 403 })
   assert.equal(auth().accessToken, accessToken)
   assert.ok(!calls.includes('/auth/refresh-token'))
+})
+
+async function signInStaff({ email, password }) {
+  const { accessToken, user } = await api.loginApi({ email, password })
+  auth().setAccessToken(accessToken, false)
+  auth().setUser(user)
+}
+
+async function createStaff(t, roleName) {
+  const accounts = app.get(AccountsService)
+  const staff = { email: `staff-${randomUUID()}@example.test`, password: randomUUID() }
+  const role = await accounts.findRoleByName(roleName)
+  const account = await accounts.create({ ...staff, fullName: 'Staff Test', roleId: role.id })
+  t.after(async () => { await db.getRepository(Account).delete(account.id) })
+  await signInStaff(staff)
+}
+
+test('Admin creates a mentor via the web client and the list masks personal data', async t => {
+  const { listAccounts, createAccount, createAccountSchema } = await vite.ssrLoadModule(
+    '/src/features/admin-accounts/api.ts'
+  )
+  const { getMyProfile } = await vite.ssrLoadModule('/src/features/profile/api.ts')
+  await createStaff(t, 'QUAN_TRI')
+  const mentor = createAccountSchema.parse({
+    email: `mentor-${randomUUID()}@example.test`, password: randomUUID(),
+    fullName: 'Mentor Test', role: 'MENTOR',
+  })
+  t.after(async () => {
+    await db.getRepository(Account).delete({ email: mentor.email })
+  })
+  await createAccount(mentor)
+  await assert.rejects(createAccount(mentor), { status: 409 })
+  const page = { page: 1, pageSize: 10 }
+  const result = await listAccounts({ ...page, q: mentor.email, roles: ['MENTOR'] })
+  assert.equal(result.total, 1)
+  assert.equal(result.roleCounts.MENTOR, 1)
+  const [created] = result.items
+  assert.equal(created.email, mentor.email)
+  assert.deepEqual(Object.keys(created).sort(), [
+    'createdAt', 'email', 'fullName', 'id', 'identityNumber', 'role', 'status',
+  ])
+  assert.equal(created.role, 'MENTOR')
+  assert.equal(created.status, 'HOAT_DONG')
+  assert.equal(created.identityNumber, null)
+  const { items: [intern] } = await listAccounts({ ...page, q: registration.email })
+  const number = registration.identityNumber
+  assert.equal(intern.identityNumber, `${number.slice(0, 4)}****${number.slice(-4)}`)
+  await db.getRepository(Account).update(intern.id, { status: 'KHOA' })
+  const locked = await listAccounts({ ...page, q: registration.email, statuses: ['KHOA'] })
+  assert.equal(locked.total, 1)
+  assert.equal(locked.statusCounts.KHOA, 1)
+  assert.equal(locked.items[0].status, 'KHOA')
+  await signInStaff(mentor)
+  const profile = await getMyProfile()
+  assert.equal(profile.accountNo, String(created.id))
+  assert.equal(profile.fullName, created.fullName)
+  assert.deepEqual(profile.role, [created.role])
+  await assert.rejects(listAccounts(page), { status: 403 })
+})
+
+test('HR program filters reflect department renames and exclude cancelled programs from the dashboard', async t => {
+  const departments = await vite.ssrLoadModule('/src/features/departments/api.ts')
+  const programs = await vite.ssrLoadModule('/src/features/hr-programs/api.ts')
+  await createStaff(t, 'HR')
+  const code = randomUUID().slice(0, 16)
+  const department = await departments.saveDepartment({ code, name: code, description: null })
+  t.after(async () => {
+    await db.getRepository(InternshipProgram).delete({ departmentId: department.id })
+    await db.getRepository(Department).delete(department.id)
+  })
+  const created = await programs.createInternshipProgram({
+    code, name: code, departmentId: department.id, studentCapacity: 10,
+    startDate: '2099-01-01', endDate: '2099-03-31', status: 'TIEP_NHAN',
+  })
+  await departments.saveDepartment({ code, name: code + '-edit', description: null }, department.id)
+  const options = await departments.listDepartmentOptions()
+  assert.equal(options.find(row => row.id === department.id).name, code + '-edit')
+  const filter = { departmentIds: [department.id], page: 1, pageSize: 3 }
+  const open = () => programs.listInternshipPrograms({ ...filter, statuses: ['TIEP_NHAN', 'BAT_DAU'] })
+  const { items } = await open()
+  assert.equal(items[0].id, created.id)
+  assert.equal(items[0].departmentName, code + '-edit')
+  assert.equal(items[0].pendingCount, 0)
+  assert.equal(items[0].enrolledCount, 0)
+  await programs.updateInternshipProgram(created.id, { status: 'HUY' })
+  assert.equal((await open()).total, 0)
+  const cancelled = await programs.listInternshipPrograms({ ...filter, statuses: ['HUY'] })
+  assert.equal(cancelled.items[0].status, 'HUY')
+  await assert.rejects(programs.deleteInternshipProgram(created.id), { status: 409 })
 })
 
 test('Duplicate identity blocks mail and a conflict during verification allows immediate correction', async t => {

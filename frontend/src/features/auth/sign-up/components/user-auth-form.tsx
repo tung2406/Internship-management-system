@@ -74,6 +74,7 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
   const password = useWatch({ control: form.control, name: 'password' })
 
   const { mutate, isPending } = useMutation({
+    gcTime: 0,
     mutationFn: (values: SignUpFormValues) =>
       registerApi({
         email: values.email,

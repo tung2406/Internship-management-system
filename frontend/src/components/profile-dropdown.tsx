@@ -96,13 +96,9 @@ export function ProfileDropdown({ variant = 'compact' }: ProfileDropdownProps) {
               <DropdownMenuItem asChild>
                 <Link to='/profile'>Hồ sơ</Link>
               </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link to='/'>Thanh toán</Link>
-              </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setDialog('settings')}>
                 Cài đặt
               </DropdownMenuItem>
-              <DropdownMenuItem>Nhóm mới</DropdownMenuItem>
             </DropdownMenuGroup>
           )}
           <DropdownMenuSeparator />

@@ -25,6 +25,16 @@ export async function listDepartments(
   return data
 }
 
+export async function listDepartmentOptions() {
+  const { items: first, total, pageSize } = await listDepartments('', 1, 100)
+  const items = [...first]
+  for (let page = 2; page <= Math.ceil(total / pageSize); page++) {
+    const next = await listDepartments('', page, pageSize)
+    items.push(...next.items)
+  }
+  return items
+}
+
 export async function saveDepartment(input: DepartmentInput, id?: number) {
   if (id !== undefined)
     return (await apiClient.patch<Department>(`/departments/${id}`, input)).data
