@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
+import { AxiosError } from 'axios'
 import { AlertCircle, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { PasswordInput } from '@/components/password-input'
@@ -18,17 +19,31 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { loginApi } from '@/lib/api-client'
+import { getServerErrorMessage } from '@/lib/handle-server-error'
 import { useAuthStore } from '@/stores/auth-store'
+import { getSafeRedirectPath } from '../../utils'
 import { signInSchema, type SignInFormValues } from '../data/schema'
 
 interface UserAuthFormProps {
   redirectTo?: string
 }
 
+function getSignInErrorMessage(error: unknown): string {
+  if (error instanceof AxiosError && error.response) {
+    if (error.response.status === 401) {
+      return 'Email hoặc mật khẩu không chính xác.'
+    }
+    if (error.response.status === 403) {
+      return 'Tài khoản không có quyền truy cập hoặc đã bị vô hiệu hóa.'
+    }
+  }
+  return getServerErrorMessage(error, 'Đăng nhập thất bại. Vui lòng thử lại sau.')
+}
+
 export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
   const navigate = useNavigate()
+  const auth = useAuthStore(state => state.auth)
   const [serverError, setServerError] = useState<string | null>(null)
 
   const form = useForm<SignInFormValues>({
@@ -36,26 +51,20 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
     defaultValues: {
       email: '',
       password: '',
-      rememberMe: false,
+      rememberMe: true,
     },
   })
 
   const { mutate, isPending } = useMutation({
-    mutationFn: (values: SignInFormValues) =>
-      loginApi({
-        email: values.email,
-        password: values.password,
-        rememberMe: values.rememberMe,
-      }),
-    onSuccess: data => {
-      const auth = useAuthStore.getState().auth
-      auth.setAccessToken(data.accessToken)
+    mutationFn: (values: SignInFormValues) => loginApi(values),
+    onSuccess: (data, variables) => {
+      auth.setAccessToken(data.accessToken, variables.rememberMe)
       auth.setUser(data.user)
       toast.success('Đăng nhập thành công.')
-      navigate({ href: redirectTo || '/', replace: true })
+      navigate({ href: getSafeRedirectPath(redirectTo), replace: true })
     },
-    onError: () => {
-      setServerError('Email hoặc mật khẩu không chính xác.')
+    onError: error => {
+      setServerError(getSignInErrorMessage(error))
     },
   })
 
@@ -105,12 +114,14 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
             <FormItem>
               <div className='flex items-center justify-between gap-2'>
                 <FormLabel>Mật khẩu</FormLabel>
-                <a
-                  href='/forgot-password'
+                <button
+                  type='button'
+                  disabled={isPending}
+                  onClick={() => navigate({ href: '/forgot-password' })}
                   className='rounded-xs text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50'
                 >
                   Quên mật khẩu?
-                </a>
+                </button>
               </div>
               <FormControl>
                 <PasswordInput
@@ -129,25 +140,22 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
           control={form.control}
           name='rememberMe'
           render={({ field }) => (
-            <FormItem className='flex items-center gap-2 space-y-0'>
+            <FormItem className='flex flex-row items-center gap-2 space-y-0'>
               <FormControl>
                 <Checkbox
                   checked={field.value}
-                  onCheckedChange={field.onChange}
+                  onCheckedChange={checked => field.onChange(checked === true)}
                   disabled={isPending}
                 />
               </FormControl>
-              <Label
-                htmlFor='remember'
-                className='cursor-pointer text-sm font-normal text-muted-foreground'
-              >
-                Ghi nhớ đăng nhập
-              </Label>
+              <FormLabel className='cursor-pointer text-sm font-normal text-muted-foreground'>
+                Ghi nhớ đăng nhập trong 7 ngày
+              </FormLabel>
             </FormItem>
           )}
         />
 
-        <Button type='submit' className='w-full' disabled={isPending}>
+        <Button type='submit' className='mt-1 w-full' disabled={isPending}>
           {isPending && <Loader2 className='size-4 animate-spin' />}
           {isPending ? 'Đang đăng nhập...' : 'Đăng nhập'}
         </Button>

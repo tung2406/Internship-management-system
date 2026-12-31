@@ -1,0 +1,310 @@
+import axios, { AxiosError } from 'axios'
+import assert from 'node:assert/strict'
+import { resolve } from 'node:path'
+import { after, before, beforeEach, test } from 'node:test'
+import { createServer } from 'vite'
+
+const root = resolve(import.meta.dirname, '..')
+const originalAdapter = axios.defaults.adapter
+let vite, api, store, respond
+
+before(async () => {
+  // Load the same TypeScript and path aliases as the web app, without a listening server.
+  vite = await createServer({
+    root,
+    configFile: false,
+    resolve: { alias: { '@': resolve(root, 'src') } },
+    server: { middlewareMode: true, hmr: false, watch: null },
+    optimizeDeps: { noDiscovery: true },
+  })
+  axios.defaults.adapter = config => respond(config)
+  api = await vite.ssrLoadModule('/src/lib/api-client.ts')
+  store = (await vite.ssrLoadModule('/src/stores/auth-store.ts')).useAuthStore
+})
+
+after(async () => {
+  axios.defaults.adapter = originalAdapter
+  await vite?.close()
+})
+
+function token(sid, exp) {
+  const payload = JSON.stringify({ sub: '7', sid, exp, role: ['HR'] })
+  return `header.${Buffer.from(payload).toString('base64url')}.signature`
+}
+
+const expired = token('first', 1)
+const renewed = token('first', 2000000000)
+const user = { accountNo: '7', role: ['HR'], exp: 2000000000 }
+const auth = () => store.getState().auth
+
+beforeEach(() => auth().setAccessToken(expired, false))
+
+function reject(config, status) {
+  const data = status === 410 ? { code: 'ACCESS_TOKEN_EXPIRED' } : {}
+  throw new AxiosError('Request failed', undefined, config, null, {
+    status,
+    data,
+  })
+}
+
+test('Registration posts to the public endpoint without changing the session', async () => {
+  const payload = {
+    email: 'intern@example.test',
+    password: 'test-password',
+    fullName: 'Nguyễn Văn An',
+  }
+  const result = { message: 'Đăng ký thành công.' }
+  respond = async config => {
+    assert.equal(config.url, '/auth/register')
+    assert.equal(config.method, 'post')
+    assert.equal(config.headers.Authorization, undefined)
+    assert.deepEqual(JSON.parse(config.data), payload)
+    return { data: result }
+  }
+  assert.deepEqual(await api.registerApi(payload), result)
+  assert.equal(auth().accessToken, expired)
+})
+
+test('Password recovery posts only the expected fields without a Bearer token', async () => {
+  const requests = []
+  respond = async config => {
+    assert.equal(config.method, 'post')
+    assert.equal(config.headers.Authorization, undefined)
+    requests.push([config.url, JSON.parse(config.data)])
+    return { data: { message: 'OK' } }
+  }
+  const email = 'intern@example.test'
+  const token = 'a'.repeat(64)
+  const newPassword = 'new-password'
+  await api.forgotPasswordApi({ email })
+  await api.resetPasswordApi({ token, newPassword })
+  assert.deepEqual(requests, [
+    ['/auth/forgot-password', { email }],
+    ['/auth/reset-password', { token, newPassword }],
+  ])
+})
+
+test('Concurrent 410 responses share one refresh and retry with the new token', async () => {
+  let refreshes = 0
+  respond = async config => {
+    if (config.url === '/auth/refresh-token') {
+      assert.equal(config.method, 'post')
+      assert.equal(config.headers.Authorization, undefined)
+      assert.equal(config.data, undefined)
+      assert.equal(config.withCredentials, true)
+      refreshes++
+      return { data: { accessToken: renewed, user } }
+    }
+    if (config.headers.Authorization === `Bearer ${expired}`)
+      reject(config, 410)
+    assert.equal(config.headers.Authorization, `Bearer ${renewed}`)
+    return { data: user }
+  }
+  await Promise.all([
+    api.apiClient.get('/auth/me'),
+    api.apiClient.get('/departments'),
+  ])
+  assert.equal(refreshes, 1)
+  assert.equal(auth().rememberMe, false)
+  assert.deepEqual(auth().user, user)
+})
+
+test(
+  'Refresh waits for another tab to finish rotating the cookie',
+  {
+    skip: !navigator.locks,
+  },
+  async () => {
+    let sent = false
+    let restoring
+    respond = async () => {
+      sent = true
+      return { data: { accessToken: renewed, user } }
+    }
+    await navigator.locks.request('auth-refresh', async () => {
+      restoring = api.restoreSession()
+      await new Promise(resolve => setImmediate(resolve))
+      assert.equal(sent, false)
+    })
+    await restoring
+    assert.equal(sent, true)
+    assert.equal(auth().accessToken, renewed)
+  }
+)
+
+test('A second 410 stops after one retry and an ordinary 403 never triggers refresh', async () => {
+  let refreshes = 0
+  respond = async config => {
+    if (config.url === '/auth/refresh-token') {
+      refreshes++
+      return { data: { accessToken: renewed, user } }
+    }
+    reject(config, config.url === '/auth/me' ? 410 : 403)
+  }
+  await assert.rejects(
+    api.apiClient.get('/auth/me'),
+    e => e.response.status === 410
+  )
+  await assert.rejects(
+    api.apiClient.get('/departments'),
+    e => e.response.status === 403
+  )
+  assert.equal(refreshes, 1)
+  assert.equal(auth().accessToken, renewed)
+})
+
+test('Logout during startup refresh prevents a late response from restoring the session', async () => {
+  let finish
+  const pending = new Promise(resolve => {
+    finish = resolve
+  })
+  respond = async config => {
+    if (config.url === '/auth/refresh-token') return pending
+    assert.equal(config.url, '/auth/logout')
+    assert.equal(config.method, 'post')
+    assert.equal(config.withCredentials, true)
+    return { data: {} }
+  }
+  const restoring = api.restoreSession()
+  await api.logoutApi()
+  finish({ data: { accessToken: renewed, user } })
+  await restoring
+  assert.equal(auth().user, null)
+  assert.equal(auth().accessToken, '')
+})
+
+test('A stale tab never sends logout or removes another session on 401 or refresh mismatch', async t => {
+  const other = token('second', 2000000000)
+  const redirects = []
+  globalThis.document = { cookie: '' }
+  globalThis.window = { location: { replace: path => redirects.push(path) } }
+  t.after(() => {
+    delete globalThis.document
+    delete globalThis.window
+  })
+  auth().setAccessToken(other)
+  const cookie = document.cookie
+  for (const status of [401, 410]) {
+    auth().setAccessToken(expired)
+    document.cookie = cookie
+    const calls = []
+    respond = async config => {
+      calls.push(config.url)
+      if (config.url === '/auth/refresh-token')
+        return { data: { accessToken: other, user } }
+      reject(config, status)
+    }
+    await assert.rejects(api.apiClient.get('/departments'))
+    assert.deepEqual(
+      calls,
+      status === 401
+        ? ['/departments']
+        : ['/departments', '/auth/refresh-token']
+    )
+    assert.equal(auth().accessToken, '')
+    assert.equal(document.cookie, cookie)
+  }
+  assert.deepEqual(redirects, ['/sign-in', '/sign-in'])
+})
+
+test('Startup restores the current email and role from /auth/me with the saved token', async () => {
+  auth().setAccessToken(renewed, false)
+  const current = { ...user, email: 'mentor@example.test', role: ['MENTOR'] }
+  respond = async config => {
+    assert.equal(config.method, 'get')
+    assert.equal(config.url, '/auth/me')
+    assert.equal(config.headers.Authorization, `Bearer ${renewed}`)
+    return { data: current }
+  }
+  assert.equal(await api.restoreSession(), true)
+  assert.deepEqual(auth().user, current)
+  assert.equal(auth().accessToken, renewed)
+  assert.equal(auth().rememberMe, false)
+})
+
+test('Startup discards a rejected session and keeps it on a temporary /auth/me failure', async t => {
+  globalThis.window = { location: { replace: () => {} } }
+  t.after(() => {
+    delete globalThis.window
+  })
+  for (const status of [401, 403, 503]) {
+    auth().setAccessToken(renewed)
+    respond = async config => {
+      assert.equal(config.url, '/auth/me')
+      reject(config, status)
+    }
+    assert.equal(await api.restoreSession(), status !== 503)
+    assert.equal(auth().accessToken, status === 503 ? renewed : '')
+    assert.equal(auth().user, null)
+  }
+})
+
+test('A late /auth/me response cannot restore a signed-out user', async () => {
+  auth().setAccessToken(renewed)
+  respond = async () => {
+    auth().reset()
+    return { data: user }
+  }
+  assert.equal(await api.restoreSession(), true)
+  assert.equal(auth().user, null)
+  assert.equal(auth().accessToken, '')
+})
+
+test('Startup keeps the saved session on network and server failures and can retry', async () => {
+  auth().setAccessToken(expired, true)
+  for (const status of [undefined, 503]) {
+    respond = async config => {
+      if (status) reject(config, status)
+      throw new AxiosError('Network Error', AxiosError.ERR_NETWORK, config)
+    }
+    assert.equal(await api.restoreSession(), false)
+    assert.equal(auth().accessToken, expired)
+    assert.equal(auth().rememberMe, true)
+    assert.equal(auth().user, null)
+  }
+  respond = async () => ({ data: { accessToken: renewed, user } })
+  assert.equal(await api.restoreSession(), true)
+  assert.equal(auth().accessToken, renewed)
+  assert.deepEqual(auth().user, user)
+})
+
+test('Startup clears the session when refresh is denied', async () => {
+  for (const status of [401, 403]) {
+    auth().setAccessToken(expired)
+    respond = async config => reject(config, status)
+    assert.equal(await api.restoreSession(), true)
+    assert.equal(auth().accessToken, '')
+    assert.equal(auth().user, null)
+  }
+})
+
+test('Logout can use the shared cookie without an access token', async () => {
+  auth().reset()
+  respond = async config => {
+    assert.equal(config.url, '/auth/logout')
+    assert.equal(config.method, 'post')
+    assert.equal(config.withCredentials, true)
+    assert.equal(config.headers.Authorization, undefined)
+    assert.equal(config.data, undefined)
+    return { data: {} }
+  }
+  await api.logoutApi()
+})
+
+test('Offline logout clears local credentials before the server responds', async t => {
+  globalThis.document = { cookie: '' }
+  t.after(() => {
+    delete globalThis.document
+  })
+  auth().setAccessToken(renewed)
+  auth().setUser(user)
+  respond = async config => {
+    assert.equal(config.headers.Authorization, `Bearer ${renewed}`)
+    throw new AxiosError('Network Error', AxiosError.ERR_NETWORK, config)
+  }
+  const logout = api.logoutApi()
+  assert.equal(auth().user, null)
+  assert.equal(auth().accessToken, '')
+  assert.match(document.cookie, /max-age=0/)
+  await assert.rejects(logout, { code: AxiosError.ERR_NETWORK })
+})

@@ -1,6 +1,7 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { z } from 'zod'
 import { SignIn } from '@/features/auth/sign-in'
+import { getSafeRedirectPath } from '@/features/auth/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
 const searchSchema = z.object({
@@ -10,15 +11,14 @@ const searchSchema = z.object({
 export const Route = createFileRoute('/(auth)/sign-in')({
   validateSearch: searchSchema,
   beforeLoad: ({ search }) => {
-    const token = useAuthStore.getState().auth.accessToken
-    if (token) {
-      throw redirect({ href: search.redirect || '/' })
+    const redirectTo = getSafeRedirectPath(search.redirect, '/dashboard')
+    if (useAuthStore.getState().auth.accessToken) {
+      throw redirect({ href: redirectTo })
     }
+    return { redirectTo }
   },
-  component: SignInRoute,
+  component: function SignInRoute() {
+    const { redirectTo } = Route.useRouteContext()
+    return <SignIn redirectTo={redirectTo} />
+  },
 })
-
-function SignInRoute() {
-  const { redirect: redirectTo } = Route.useSearch()
-  return <SignIn redirectTo={redirectTo} />
-}
