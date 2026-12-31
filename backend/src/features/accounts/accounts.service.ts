@@ -43,6 +43,10 @@ export class AccountsService implements OnModuleInit {
     return this.accounts.findOneBy({ email })
   }
 
+  hasIdentityNumber(identityNumber: string) {
+    return this.accounts.existsBy({ identityNumber })
+  }
+
   findForLogin(email: string) {
     return this.accounts.findOne({
       where: { email },
@@ -64,15 +68,23 @@ export class AccountsService implements OnModuleInit {
     })
   }
 
-  findRoleByName(name: string) {
-    return this.roles.findOneBy({ name })
+  findRoleByName(name: string, repository = this.roles) {
+    return repository.findOneBy({ name })
   }
 
-  async create(input: AccountInput & { roleId: number }) {
-    const passwordHash = await hashPassword(input.password)
-    const account = await this.accounts.save({
+  async create({ password, ...input }: AccountInput & { roleId: number }) {
+    const passwordHash = await hashPassword(password)
+    const account = await this.saveAccount({ ...input, passwordHash })
+    return this.findById(account.id)
+  }
+
+  saveAccount(
+    input: Omit<AccountInput, 'password'> & { roleId: number; passwordHash: string },
+    repository = this.accounts,
+  ) {
+    return repository.save({
       email: input.email,
-      passwordHash,
+      passwordHash: input.passwordHash,
       fullName: input.fullName,
       phoneNumber: input.phoneNumber,
       dateOfBirth: input.dateOfBirth,
@@ -80,7 +92,6 @@ export class AccountsService implements OnModuleInit {
       identityNumber: input.identityNumber,
       roleId: input.roleId,
     })
-    return this.findById(account.id)
   }
 
   // Tạo tài khoản với vai trò được chọn; hồ sơ nghiệp vụ được xử lý riêng.
