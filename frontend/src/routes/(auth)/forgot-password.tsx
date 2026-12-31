@@ -16,10 +16,8 @@ export const Route = createFileRoute('/(auth)/forgot-password')({
       throw redirect({ href: getSafeRedirectPath(search.redirect) })
     }
   },
-  component: ForgotPasswordRoute,
+  component: function ForgotPasswordRoute() {
+    const { redirect: redirectTo } = Route.useSearch()
+    return <ForgotPassword redirectTo={redirectTo} />
+  },
 })
-
-function ForgotPasswordRoute() {
-  const { redirect: redirectTo } = Route.useSearch()
-  return <ForgotPassword redirectTo={redirectTo} />
-}

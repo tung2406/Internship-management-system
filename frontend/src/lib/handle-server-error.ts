@@ -20,13 +20,20 @@ export function getServerErrorMessage(
     }
 
     const data = error.response.data as
-      | { title?: unknown; message?: unknown }
-      | undefined
+      { title?: unknown; message?: unknown } | undefined
     if (typeof data?.title === 'string' && data.title.length > 0) {
       return data.title
     }
     if (typeof data?.message === 'string' && data.message.length > 0) {
       return data.message
+    }
+    // NestJS ValidationPipe returns one message per failed validation.
+    if (
+      Array.isArray(data?.message) &&
+      data.message.length > 0 &&
+      data.message.every(item => typeof item === 'string')
+    ) {
+      return data.message.join(' ')
     }
   }
 

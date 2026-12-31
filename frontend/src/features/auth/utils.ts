@@ -1,3 +1,22 @@
+import { redirect } from '@tanstack/react-router'
+import { type DashboardRole, getDashboardRole } from '@/lib/auth-session'
+import { useAuthStore } from '@/stores/auth-store'
+
+export function requireAuth(href: string, ...roles: DashboardRole[]) {
+  const { accessToken, user } = useAuthStore.getState().auth
+  if (!accessToken) {
+    throw redirect({
+      to: '/sign-in',
+      search: { redirect: href },
+      replace: true,
+    })
+  }
+  if (roles.length) {
+    const role = getDashboardRole(user?.role)
+    if (!role || !roles.includes(role)) throw redirect({ to: '/dashboard' })
+  }
+}
+
 /**
  * Validates that a redirect target is a safe internal relative path.
  * Blocks protocol-relative URLs (//evil.com), backslash variants (/\evil.com),

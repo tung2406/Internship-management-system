@@ -1,23 +1,33 @@
+import { applyDecorators } from '@nestjs/common'
 import { Transform } from 'class-transformer'
-import { IsByteLength, IsEmail, IsString, Matches, MinLength } from 'class-validator'
+import { ValidateBy } from 'class-validator'
+import { authFields } from '../../../shared/auth-validation'
 
-// MySQL counts Unicode variation selectors separately in VARCHAR(150).
-export const ACCOUNT_TEXT = /^.{1,150}$/u
-
-export function readText(value: unknown) {
-  // The email and byte-length validators cannot encode unpaired UTF-16 surrogates.
-  return typeof value === 'string' && !/\p{Surrogate}/u.test(value) ? value : undefined
+// Keep Nest's whitelist and validation of missing fields while sharing form rules.
+export function AuthField(name: keyof typeof authFields) {
+  const schema = authFields[name]
+  return applyDecorators(
+    Transform(({ value }) => {
+      const parsed = schema.safeParse(value)
+      return parsed.success ? parsed.data : value
+    }),
+    ValidateBy({
+      name: 'authField',
+      validator: {
+        validate: value => schema.safeParse(value).success,
+        defaultMessage: args =>
+          schema.safeParse(args?.value).error?.issues[0].message ?? 'Dữ liệu không hợp lệ.',
+      },
+    }),
+  )
 }
 
-export class CredentialsDto {
-  @Transform(({ value }) => readText(value)?.trim())
-  @IsEmail()
-  @Matches(ACCOUNT_TEXT, { message: 'Email phải có từ 1 đến 150 ký tự.' })
+export class EmailDto {
+  @AuthField('email')
   email!: string
+}
 
-  @Transform(({ value }) => readText(value))
-  @IsString()
-  @MinLength(6)
-  @IsByteLength(0, 72)
+export class CredentialsDto extends EmailDto {
+  @AuthField('loginPassword')
   password!: string
 }

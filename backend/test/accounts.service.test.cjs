@@ -8,7 +8,7 @@ const { verifyPassword } = require('../dist/shared/password.js')
 
 const config = new ConfigService({
   ADMIN_EMAIL: 'admin@example.test',
-  ADMIN_PASSWORD: 'test-password',
+  ADMIN_PASSWORD: 'test-password-for-admin',
 })
 
 test('Initial admin uses the existing QUAN_TRI role and is created only once', async () => {
@@ -47,6 +47,15 @@ test('Initial admin never replaces an account that already uses ADMIN_EMAIL', as
   await assert.rejects(service.onModuleInit(), /ADMIN_EMAIL is already used/)
 })
 
+test('Initial admin rejects blank, short and oversized passwords before creating an account', async () => {
+  const roles = { findOneBy: async () => ({ id: 5 }) }
+  const accounts = { existsBy: async () => false }
+  for (const password of [' '.repeat(15), 'a'.repeat(14), 'á'.repeat(37)]) {
+    const settings = new ConfigService({ ADMIN_EMAIL: 'admin@example.test', ADMIN_PASSWORD: password })
+    await assert.rejects(new AccountsService(accounts, roles, settings).onModuleInit(), /ADMIN_PASSWORD/)
+  }
+})
+
 test('createForRole creates an account with the selected non-admin role and hashes its password', async context => {
   let saved
   const accounts = {
@@ -64,12 +73,12 @@ test('createForRole creates an account with the selected non-admin role and hash
 
   assert.deepEqual(await service.createForRole({
     email: 'hr@example.test',
-    password: 'test-password',
+    password: 'test-password-for-role',
     fullName: 'HR Example',
   }, 'HR'), { message: 'Tạo tài khoản thành công.' })
   assert.equal(saved.roleId, 4)
   assert.equal(saved.password, undefined)
-  assert.ok(await verifyPassword('test-password', saved.passwordHash))
+  assert.ok(await verifyPassword('test-password-for-role', saved.passwordHash))
 })
 
 test('createForRole rejects duplicate emails before looking up or creating the role account', async context => {
@@ -82,7 +91,7 @@ test('createForRole rejects duplicate emails before looking up or creating the r
 
   await assert.rejects(service.createForRole({
     email: 'used@example.test',
-    password: 'test-password',
+    password: 'test-password-for-role',
     fullName: 'Used Account',
   }, 'MENTOR'), error => error.getStatus() === 409)
   assert.equal(roles.findOneBy.mock.callCount(), 0)
@@ -103,7 +112,7 @@ test('createForRole translates concurrent unique-key conflicts without hiding ot
 
   await assert.rejects(service.createForRole({
     email: 'new@example.test',
-    password: 'test-password',
+    password: 'test-password-for-role',
     fullName: 'New Account',
   }, 'THUC_TAP_SINH'), error => error.getStatus() === 409)
 
@@ -111,7 +120,7 @@ test('createForRole translates concurrent unique-key conflicts without hiding ot
   accounts.save.mock.mockImplementation(async () => { throw failure })
   await assert.rejects(service.createForRole({
     email: 'other@example.test',
-    password: 'test-password',
+    password: 'test-password-for-role',
     fullName: 'Other Account',
   }, 'HR'), error => error === failure)
 })

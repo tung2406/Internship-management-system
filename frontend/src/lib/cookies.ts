@@ -31,14 +31,16 @@ export function setCookie(
   if (typeof document === 'undefined') return
 
   const maxAgeAttr = maxAge === null ? '' : `; max-age=${maxAge}`
-  document.cookie = `${name}=${value}; path=/${maxAgeAttr}`
+  const secure =
+    import.meta.env.PROD || globalThis.location?.protocol === 'https:'
+      ? '; Secure'
+      : ''
+  document.cookie = `${name}=${value}; path=/${maxAgeAttr}; SameSite=Lax${secure}`
 }
 
 /**
  * Remove a cookie by setting its max age to 0
  */
 export function removeCookie(name: string): void {
-  if (typeof document === 'undefined') return
-
-  document.cookie = `${name}=; path=/; max-age=0`
+  setCookie(name, '', 0)
 }

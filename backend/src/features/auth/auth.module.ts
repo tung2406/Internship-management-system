@@ -10,7 +10,11 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard'
 import { RolesGuard } from './guards/roles.guard'
 import { JwtConfig } from './jwt.config'
 import { JwtStrategy } from './jwt.strategy'
-import { LoginRateLimiter, PasswordRecoveryRateLimiter } from './login-rate-limiter'
+import {
+  LoginRateLimiter,
+  PasswordRecoveryRateLimiter,
+  RegistrationRateLimiter,
+} from './login-rate-limiter'
 import { PasswordResetMailer } from './password-reset-mailer'
 
 @Module({
@@ -23,6 +27,7 @@ import { PasswordResetMailer } from './password-reset-mailer'
   providers: [
     AuthService,
     LoginRateLimiter,
+    RegistrationRateLimiter,
     PasswordRecoveryRateLimiter,
     PasswordResetMailer,
     JwtConfig,

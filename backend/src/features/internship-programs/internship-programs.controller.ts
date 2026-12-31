@@ -1,8 +1,9 @@
-import { Body, Controller, Post, UseGuards } from '@nestjs/common'
+import { Body, Controller, Delete, HttpCode, HttpStatus, Param, Post, UseGuards } from '@nestjs/common'
 import { Roles } from '../auth/decorators/roles.decorator'
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
 import { RolesGuard } from '../auth/guards/roles.guard'
 import { CreateInternshipProgramDto } from './dto/create-internship-program.dto'
+import { InternshipProgramIdDto } from './dto/internship-program-id.dto'
 import { InternshipProgramsService } from './internship-programs.service'
 
 @Controller('internship-programs')
@@ -14,5 +15,11 @@ export class InternshipProgramsController {
   @Post()
   create(@Body() input: CreateInternshipProgramDto) {
     return this.programs.create(input)
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async remove(@Param() { id }: InternshipProgramIdDto) {
+    await this.programs.remove(id)
   }
 }

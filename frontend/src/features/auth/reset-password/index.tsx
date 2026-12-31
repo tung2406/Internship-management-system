@@ -7,6 +7,7 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { AuthLayout } from '../auth-layout'
+import { authFields } from '../validation'
 import { UserAuthForm } from './components/user-auth-form'
 
 export function ResetPassword({ token }: { token: string }) {
@@ -19,7 +20,7 @@ export function ResetPassword({ token }: { token: string }) {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {/^[a-f0-9]{64}$/.test(token) ? (
+          {authFields.resetToken.safeParse(token).success ? (
             <UserAuthForm token={token} />
           ) : (
             <p role='alert' className='text-center text-sm text-destructive'>
