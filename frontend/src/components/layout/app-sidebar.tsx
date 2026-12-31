@@ -278,14 +278,60 @@ export function AppSidebar() {
 
   const activeIndex = navItems.findIndex(item => item.to === pathname)
 
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
+
   const menuRef = useRef<HTMLUListElement | null>(null)
   const itemRefs = useRef<(HTMLLIElement | null)[]>([])
   const pillRef = useRef<HTMLDivElement | null>(null)
+  const hoverPillRef = useRef<HTMLDivElement | null>(null)
+  const prevHoverIndexRef = useRef<number | null>(null)
   const prevIndexRef = useRef<number | null>(null)
   const prevTopRef = useRef<number | null>(null)
   const hasHydratedPillRef = useRef(false)
   const isAnimatingRef = useRef(false)
   const prevRoleRef = useRef(role)
+
+  // Slide single hover background pill smoothly between sidebar items
+  useEffect(() => {
+    const hoverPill = hoverPillRef.current
+    if (!hoverPill) return
+
+    const prevHover = prevHoverIndexRef.current
+    prevHoverIndexRef.current = hoveredIndex
+
+    if (hoveredIndex === null || hoveredIndex === activeIndex) {
+      hoverPill.style.opacity = '0'
+      return
+    }
+
+    const targetEl = itemRefs.current[hoveredIndex]
+    if (!targetEl) {
+      hoverPill.style.opacity = '0'
+      return
+    }
+
+    const toTop = targetEl.offsetTop
+    const toHeight = targetEl.offsetHeight
+    const prefersReducedMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)'
+    ).matches
+
+    // First entry into the sidebar: jump straight to target then fade in
+    if (prevHover === null || prevHover === activeIndex || prefersReducedMotion) {
+      hoverPill.style.transition = 'opacity 140ms ease'
+      hoverPill.style.top = `${toTop}px`
+      hoverPill.style.height = `${toHeight}px`
+      hoverPill.style.opacity = '1'
+      return
+    }
+
+    // Moving between items: glide slowly behind the cursor with ease-in-out
+    hoverPill.style.transition =
+      'top 150ms ease-in-out, height 150ms ease-in-out, opacity 100ms ease'
+    hoverPill.style.top = `${toTop}px`
+    hoverPill.style.height = `${toHeight}px`
+    hoverPill.style.opacity = '1'
+  }, [hoveredIndex, activeIndex])
 
   // Play sidebar & header stagger-in only once per page reload, never on route switches
   useEffect(() => {
@@ -548,7 +594,18 @@ export function AppSidebar() {
 
       <SidebarContent>
         <SidebarGroup>
-          <SidebarMenu ref={menuRef} className='relative'>
+          <SidebarMenu
+            ref={menuRef}
+            className='relative'
+            onMouseLeave={() => setHoveredIndex(null)}
+          >
+            {/* Sliding hover indicator pill */}
+            <div
+              ref={hoverPillRef}
+              aria-hidden='true'
+              style={{ opacity: 0 }}
+              className='pointer-events-none absolute inset-x-0 top-0 z-0 rounded-md bg-sidebar-accent dark:bg-accent/60'
+            />
             {/* Elastic sliding active indicator pill */}
             <div
               ref={pillRef}
@@ -582,7 +639,7 @@ export function AppSidebar() {
                     <li
                       aria-hidden='true'
                       className={cn(
-                        'px-2 pb-1 text-[11px] font-medium text-muted-foreground group-data-[collapsible=icon]:hidden',
+                        'relative z-10 px-2 pb-1 text-[11px] font-medium text-muted-foreground group-data-[collapsible=icon]:hidden',
                         idx > 0 ? 'pt-3' : 'pt-1'
                       )}
                     >
@@ -593,6 +650,7 @@ export function AppSidebar() {
                     ref={el => {
                       itemRefs.current[idx] = el
                     }}
+                    onMouseEnter={() => setHoveredIndex(idx)}
                     className='animate-stagger-in relative z-10'
                     style={{ '--stagger': idx + 1 } as React.CSSProperties}
                   >
@@ -602,7 +660,7 @@ export function AppSidebar() {
                       tooltip={item.title}
                       className={cn(
                         MENU_BUTTON_HEIGHT_CLASS,
-                        'transition-colors data-[active=true]:bg-transparent data-[active=true]:hover:bg-transparent',
+                        'transition-colors hover:bg-transparent active:bg-transparent data-[active=true]:bg-transparent data-[active=true]:hover:bg-transparent',
                         isActive &&
                           'font-medium text-brand-strong data-[active=true]:text-brand-strong'
                       )}

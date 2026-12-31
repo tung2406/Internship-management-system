@@ -1,0 +1,139 @@
+import { useQuery } from '@tanstack/react-query'
+import { apiClient } from '@/lib/api-client'
+import type { DashboardRole } from '@/lib/auth-session'
+import { useAuthStore } from '@/stores/auth-store'
+
+export type ProfileGender = 'NAM' | 'NU' | 'KHAC'
+
+export type ProfileNamedRef = {
+  id: number
+  code: string
+  name: string
+}
+
+export type ProfileInternInfo = {
+  studentCode: string
+  university: ProfileNamedRef
+  major: ProfileNamedRef
+}
+
+export type ProfileInternship = {
+  id: number
+  status: string
+  program: {
+    id: number
+    code: string
+    name: string
+    status: string
+    startDate: string | null
+    endDate: string | null
+  }
+  mentor: {
+    id: number
+    employeeCode: string | null
+    fullName: string | null
+  } | null
+}
+
+export type ProfileMentorInfo = {
+  employeeCode: string
+  title: string | null
+  specialty: string | null
+  internCapacity: number
+  department: ProfileNamedRef
+}
+
+export type ProfileResponse = {
+  accountNo: string
+  fullName: string
+  email: string
+  phoneNumber: string | null
+  dateOfBirth: string | null
+  gender: ProfileGender | null
+  identityNumber: string | null
+  role: string[]
+  intern?: ProfileInternInfo | null
+  internships?: ProfileInternship[]
+  mentor?: ProfileMentorInfo | null
+}
+
+export const profileQueryKey = ['profile', 'me'] as const
+
+export async function getMyProfile(): Promise<ProfileResponse> {
+  const { data } = await apiClient.get<ProfileResponse>('/profile/me')
+  return data
+}
+
+export function useMyProfile() {
+  const accessToken = useAuthStore(s => s.auth.accessToken)
+  const accountNo = useAuthStore(s => s.auth.user?.accountNo)
+
+  return useQuery({
+    queryKey: [...profileQueryKey, accountNo ?? 'anonymous'],
+    queryFn: getMyProfile,
+    enabled: Boolean(accessToken),
+    staleTime: 60_000,
+  })
+}
+
+export const ROLE_LABELS: Record<DashboardRole, string> = {
+  intern: 'Thực tập sinh (Intern)',
+  mentor: 'Mentor',
+  hr: 'Nhân sự (HR)',
+  admin: 'Quản trị hệ thống (Admin)',
+}
+
+const GENDER_LABELS: Record<ProfileGender, string> = {
+  NAM: 'Nam',
+  NU: 'Nữ',
+  KHAC: 'Khác',
+}
+
+export function formatGenderLabel(gender: ProfileGender | null): string {
+  if (!gender) return 'Chưa cập nhật'
+  return GENDER_LABELS[gender] ?? 'Chưa cập nhật'
+}
+
+export function formatProfileDate(value: string | null): string {
+  if (!value) return 'Chưa cập nhật'
+  const parts = value.split('-')
+  if (parts.length !== 3) return value
+  const [year, month, day] = parts
+  return `${day}/${month}/${year}`
+}
+
+export function formatProfilePeriod(
+  startDate: string | null,
+  endDate: string | null
+): string {
+  if (!startDate && !endDate) return 'Chưa cập nhật'
+  return `${formatProfileDate(startDate)} – ${formatProfileDate(endDate)}`
+}
+
+export function getProfileInitials(fullName: string | null | undefined): string {
+  if (!fullName) return 'U'
+  const parts = fullName.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return 'U'
+  return parts
+    .slice(-2)
+    .map(p => p[0]?.toUpperCase() ?? '')
+    .join('')
+}
+
+const INTERNSHIP_STATUS_LABELS: Record<string, string> = {
+  CHO_DUYET: 'Chờ duyệt',
+  DA_DUYET: 'Đã duyệt',
+  TU_CHOI: 'Từ chối',
+  DANG_THUC_TAP: 'Đang thực tập',
+  HOAN_THANH: 'Hoàn thành',
+  DA_RUT: 'Đã rút',
+  CHUA_MO: 'Chưa mở',
+  DANG_MO: 'Đang mở',
+  DA_DONG: 'Đã đóng',
+  KET_THUC: 'Kết thúc',
+}
+
+export function formatStatusLabel(status: string | null | undefined): string {
+  if (!status) return 'Chưa cập nhật'
+  return INTERNSHIP_STATUS_LABELS[status] ?? status
+}
