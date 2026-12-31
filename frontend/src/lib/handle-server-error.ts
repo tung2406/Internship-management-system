@@ -41,13 +41,3 @@ export function handleServerError(error: unknown) {
 
   toast.error(getServerErrorMessage(error))
 }
-
-export function getServerErrorMessage(error: unknown, defaultMessage: string = 'Có lỗi xảy ra. Vui lòng thử lại sau.'): string {
-  if (error instanceof AxiosError) {
-    const message = error.response?.data?.message
-    if (typeof message === 'string' && message.length > 0) {
-      return message
-    }
-  }
-  return defaultMessage
-}
