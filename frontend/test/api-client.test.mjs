@@ -1,3 +1,4 @@
+import { createMemoryHistory, createRouter } from '@tanstack/react-router'
 import axios, { AxiosError } from 'axios'
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
@@ -46,6 +47,7 @@ test('Private routes restore the target after login and enforce the sidebar role
     ['departments', '/departments', ['QUAN_TRI', 'HR']],
     ['admin/route', '/admin/accounts', ['QUAN_TRI']],
     ['hr/route', '/hr/programs', ['HR']],
+    ['intern/route', '/intern/tasks', ['THUC_TAP_SINH']],
   ]
   for (const [file, href, roles] of routes) {
     const { Route } = await vite.ssrLoadModule(`/src/routes/${file}.tsx`)
@@ -62,6 +64,34 @@ test('Private routes restore the target after login and enforce the sidebar role
       auth().setUser({ ...user, role: [role] })
       if (!roles.length || roles.includes(role)) assert.doesNotThrow(visit)
       else assert.throws(visit, error => error.options?.to === '/dashboard')
+    }
+  }
+})
+
+test('Sidebar links match registered pages for each role', async () => {
+  const { routeTree } = await vite.ssrLoadModule('/src/routeTree.gen.ts')
+  const { ROLE_NAV_ITEMS } = await vite.ssrLoadModule(
+    '/src/components/layout/data/sidebar-data.ts'
+  )
+  const router = createRouter({ routeTree, history: createMemoryHistory() })
+  assert.deepEqual(
+    ROLE_NAV_ITEMS.intern.map(item => item.to).sort(),
+    [
+      '/dashboard',
+      '/intern/attendance',
+      '/intern/benefits',
+      '/intern/contracts',
+      '/intern/reports',
+      '/intern/schedule',
+      '/intern/tasks',
+    ]
+  )
+  for (const [role, items] of Object.entries(ROLE_NAV_ITEMS)) {
+    for (const { to } of items) {
+      if (!to) continue
+      const match = router.matchRoutes(to).at(-1)
+      assert.equal(match.pathname.replace(/\/$/, ''), to, `${role}: ${to}`)
+      assert.ok(router.routesById[match.routeId].options.component, to)
     }
   }
 })
