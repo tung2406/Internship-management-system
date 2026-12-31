@@ -289,7 +289,7 @@ test('Registration posts to the public endpoint without changing the session', a
     gender: 'NU',
     identityNumber: '012345678901',
   }
-  const result = { message: 'Đăng ký thành công.' }
+  const result = { otpRequired: true, purpose: 'register', requestId: 'request' }
   respond = async config => {
     assert.equal(config.url, '/auth/register')
     assert.equal(config.method, 'post')
@@ -299,6 +299,87 @@ test('Registration posts to the public endpoint without changing the session', a
   }
   assert.deepEqual(await api.registerApi(payload), result)
   assert.equal(auth().accessToken, expired)
+})
+
+test('OTP page keeps the request out of the URL and renders all three purposes', async () => {
+  const { routeTree } = await vite.ssrLoadModule('/src/routeTree.gen.ts')
+  const { otpPage } = await vite.ssrLoadModule('/src/features/auth/utils.ts')
+  const { VerifyOtp } = await vite.ssrLoadModule('/src/features/auth/verify-otp/index.tsx')
+  const { Route } = await vite.ssrLoadModule('/src/routes/(auth)/verify-otp.tsx')
+  const router = createRouter({ routeTree, history: createMemoryHistory() })
+  const client = new QueryClient()
+  auth().reset()
+  assert.throws(
+    () => Route.options.beforeLoad({ search: {}, location: { state: {} } }),
+    error => error.options?.to === '/sign-in'
+  )
+  for (const purpose of ['register', 'login', 'forgot-password']) {
+    const challenge = { requestId: 'test-request', purpose, resendAfter: 60, expiresIn: 300 }
+    const page = otpPage(challenge, 'tên@example.test', '/dashboard', true)
+    const location = router.buildLocation(page)
+    assert.equal(location.href, '/verify-otp?redirect=%2Fdashboard')
+    const { otp } = Route.options.beforeLoad({ search: page.search, location })
+    assert.equal(otp.requestId, challenge.requestId)
+    assert.equal(otp.rememberMe, true)
+    const html = renderToStaticMarkup(createElement(
+      RouterContextProvider, { router },
+      createElement(QueryClientProvider, { client }, createElement(VerifyOtp, otp))
+    ))
+    assert.match(html, /tên@example.test/)
+    assert.match(html, /one-time-code/)
+    assert.match(html, /Gửi lại mã sau/)
+  }
+})
+
+test('Resend and retry deadlines survive reload without losing the login options', async t => {
+  const { routeTree } = await vite.ssrLoadModule('/src/routeTree.gen.ts')
+  const { otpPage } = await vite.ssrLoadModule('/src/features/auth/utils.ts')
+  const { VerifyOtp } = await vite.ssrLoadModule('/src/features/auth/verify-otp/index.tsx')
+  const { Route } = await vite.ssrLoadModule('/src/routes/(auth)/verify-otp.tsx')
+  const router = createRouter({ routeTree, history: createMemoryHistory() })
+  const client = new QueryClient()
+  auth().reset()
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const challenge = { requestId: 'request', purpose: 'login', expiresIn: 300 }
+  for (const resendAfter of [60, 23]) {
+    const page = otpPage({ ...challenge, resendAfter }, 'intern@example.test', '/dashboard', true)
+    assert.equal(page.replace, true)
+    const location = router.buildLocation(page)
+    now += 4100
+    const { otp } = Route.options.beforeLoad({ search: page.search, location })
+    assert.equal(otp.rememberMe, true)
+    assert.equal(otp.requestId, challenge.requestId)
+    assert.equal(location.search.redirect, '/dashboard')
+    const html = renderToStaticMarkup(createElement(
+      RouterContextProvider, { router },
+      createElement(QueryClientProvider, { client }, createElement(VerifyOtp, otp))
+    ))
+    assert.ok(html.includes(`Gửi lại mã sau ${resendAfter - 4}s`))
+    assert.ok(!html.includes('Gửi lại mã OTP'))
+    now += 60_000
+  }
+})
+
+test('Reloading a verified recovery has no OTP to restore and explains how to restart', async () => {
+  const { routeTree } = await vite.ssrLoadModule('/src/routeTree.gen.ts')
+  const { Route } = await vite.ssrLoadModule('/src/routes/(auth)/verify-otp.tsx')
+  const { ForgotPassword } = await vite.ssrLoadModule('/src/features/auth/forgot-password/index.tsx')
+  auth().reset()
+  const history = createMemoryHistory()
+  const state = { resetVerified: true }
+  history.replace('/verify-otp', state)
+  const { otp } = Route.options.beforeLoad({ search: {}, location: history.location })
+  assert.equal(otp, undefined)
+  history.replace('/forgot-password', state)
+  const router = createRouter({ routeTree, history })
+  const html = renderToStaticMarkup(createElement(
+    RouterContextProvider, { router },
+    createElement(QueryClientProvider, { client: new QueryClient() }, createElement(ForgotPassword))
+  ))
+  assert.match(html, /Mã OTP trước đã được sử dụng/)
+  assert.match(html, /Gửi mã OTP/)
+  assert.doesNotMatch(html, /one-time-code/)
 })
 
 test('Password recovery posts only the expected fields without a Bearer token', async () => {
@@ -312,10 +393,15 @@ test('Password recovery posts only the expected fields without a Bearer token', 
   const email = 'intern@example.test'
   const token = 'a'.repeat(64)
   const newPassword = 'new-password-example'
+  const request = { email, purpose: 'forgot-password', requestId: 'test-request' }
   await api.forgotPasswordApi({ email })
+  await api.sendOtpApi(request)
+  await api.verifyOtpApi({ ...request, code: '001234' })
   await api.resetPasswordApi({ token, newPassword })
   assert.deepEqual(requests, [
     ['/auth/forgot-password', { email }],
+    ['/auth/otp/send', request],
+    ['/auth/otp/verify', { ...request, code: '001234' }],
     ['/auth/reset-password', { token, newPassword }],
   ])
 })
