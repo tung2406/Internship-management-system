@@ -3,7 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { AxiosError } from 'axios'
-import { AlertCircle, ArrowLeft, ArrowRight } from 'lucide-react'
+import { AlertCircle, ArrowLeft, ArrowRight, Check, X } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { PasswordInput } from '@/components/password-input'
@@ -23,7 +23,11 @@ import { registerApi } from '@/lib/api-client'
 import { getServerErrorMessage } from '@/lib/handle-server-error'
 import { cn } from '@/lib/utils'
 import { NEW_PASSWORD_MIN, todayInVietnam } from '../../validation'
-import { signUpSchema, type SignUpFormValues } from '../data/schema'
+import {
+  PASSWORD_REQUIREMENTS,
+  signUpSchema,
+  type SignUpFormValues,
+} from '../data/schema'
 
 interface UserAuthFormProps {
   redirectTo?: string
@@ -32,6 +36,32 @@ interface UserAuthFormProps {
 const STEP_FIELDS = {
   1: ['email', 'password', 'confirmPassword'] as const,
   2: ['hoTen', 'soDienThoai', 'ngaySinh', 'gioiTinh', 'soCanCuoc'] as const,
+}
+
+function PasswordChecklist({ password }: { password: string }) {
+  return (
+    <ul className='space-y-1 pt-1 text-xs'>
+      {PASSWORD_REQUIREMENTS.map(rule => {
+        const passed = rule.test(password)
+        return (
+          <li
+            key={rule.label}
+            className={cn(
+              'flex items-center gap-1.5',
+              passed ? 'text-green-600' : 'text-muted-foreground'
+            )}
+          >
+            {passed ? (
+              <Check className='size-3.5' />
+            ) : (
+              <X className='size-3.5' />
+            )}
+            {rule.label}
+          </li>
+        )
+      })}
+    </ul>
+  )
 }
 
 function getSignUpErrorMessage(error: unknown): string {
@@ -65,6 +95,8 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
       soCanCuoc: '',
     },
   })
+
+  const password = form.watch('password')
 
   const { mutate, isPending } = useMutation({
     mutationFn: (values: SignUpFormValues) =>
@@ -240,6 +272,7 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
                       />
                     </FormControl>
                     <FormMessage />
+                    {password.length > 0 && <PasswordChecklist password={password} />}
                   </FormItem>
                 )}
               />
