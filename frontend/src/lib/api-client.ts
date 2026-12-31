@@ -36,7 +36,7 @@ export interface RegisterPayload {
 }
 
 export async function registerApi(payload: RegisterPayload) {
-  const res = await authClient.post<{ message: string }>(
+  const res = await authClient.post<OtpChallenge>(
     '/auth/register',
     payload
   )
@@ -44,7 +44,7 @@ export async function registerApi(payload: RegisterPayload) {
 }
 
 export async function forgotPasswordApi(payload: { email: string }) {
-  const res = await authClient.post<{ message: string }>(
+  const res = await authClient.post<OtpChallenge>(
     '/auth/forgot-password',
     payload
   )
@@ -62,29 +62,32 @@ export async function resetPasswordApi(payload: {
   return res.data
 }
 
-// TODO(backend): contract đề xuất — POST /auth/otp/send và /auth/otp/verify
-export type OtpPurpose = 'register' | 'forgot-password'
+export type OtpPurpose = 'register' | 'login' | 'forgot-password'
 
-export async function sendOtpApi(payload: {
+export interface OtpChallenge {
+  otpRequired: true
+  message: string
+  purpose: OtpPurpose
+  requestId: string
+  expiresIn: number
+  resendAfter: number
+}
+
+export interface OtpRequest {
   email: string
   purpose: OtpPurpose
-}) {
-  const res = await authClient.post<{ message: string }>(
-    '/auth/otp/send',
-    payload
-  )
+  requestId: string
+}
+
+export async function sendOtpApi(payload: OtpRequest) {
+  const res = await authClient.post<OtpChallenge>('/auth/otp/send', payload)
   return res.data
 }
 
-export async function verifyOtpApi(payload: {
-  email: string
-  purpose: OtpPurpose
-  code: string
-}) {
-  const res = await authClient.post<{ message: string }>(
-    '/auth/otp/verify',
-    payload
-  )
+export async function verifyOtpApi(payload: OtpRequest & { code: string }) {
+  const res = await authClient.post<
+    LoginResponse | { message: string } | { token: string; expiresIn: number }
+  >('/auth/otp/verify', payload)
   return res.data
 }
 
@@ -99,8 +102,8 @@ export interface LoginResponse {
   user: AuthUser
 }
 
-export async function loginApi(payload: LoginPayload): Promise<LoginResponse> {
-  const res = await authClient.post<LoginResponse>('/auth/login', payload)
+export async function loginApi(payload: LoginPayload) {
+  const res = await authClient.post<LoginResponse | OtpChallenge>('/auth/login', payload)
   return res.data
 }
 

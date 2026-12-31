@@ -9,6 +9,9 @@ const origin = 'http://127.0.0.1:5174'
 
 async function startAuthApp(port = 0) {
   config({ path: resolve(__dirname, '../../.env') })
+  for (const key of Object.keys(process.env)) {
+    if (key.startsWith('MAILERSEND_TEMPLATE_')) process.env[key] = ''
+  }
   const host = process.env.DB_HOST || '127.0.0.1'
   if (
     !['localhost', '127.0.0.1', '::1'].includes(host) ||
@@ -28,11 +31,10 @@ async function startAuthApp(port = 0) {
     JWT_REFRESH_SECRET: randomBytes(32).toString('hex'),
     JWT_ACCESS_EXPIRES_IN: '15',
     JWT_REFRESH_EXPIRES_IN: '3600',
-    SMTP_HOST: '127.0.0.1',
-    SMTP_PORT: '1025',
-    SMTP_USER: '',
-    SMTP_PASSWORD: '',
-    SMTP_FROM: 'auth@example.test',
+    OTP_SECRET: randomBytes(32).toString('hex'),
+    MAILERSEND_API_KEY: '',
+    MAILERSEND_FROM_EMAIL: 'auth@example.test',
+    MAILERSEND_FROM_NAME: 'Edunera',
   })
 
   const connection = await mysql.createConnection({
@@ -63,6 +65,17 @@ async function startAuthApp(port = 0) {
 
 if (require.main === module) {
   startAuthApp(3100).then(async app => {
+    // The manual test server only sends to the local test inbox.
+    const { createTransport } = require('nodemailer')
+    const { MailerSendProvider } = require('../dist/features/mail/mailersend.provider.js')
+    const transport = createTransport({ host: '127.0.0.1', port: 1025, secure: false })
+    const provider = app.get(MailerSendProvider)
+    provider.ensureConfigured = () => {}
+    provider.send = async (email, subject, content) => {
+      await transport.sendMail({
+        from: 'auth@example.test', to: { address: email, name: '' }, subject, ...content,
+      })
+    }
     app.enableShutdownHooks()
     console.log(`Auth test API: ${await app.getUrl()}/api (${database})`)
   })

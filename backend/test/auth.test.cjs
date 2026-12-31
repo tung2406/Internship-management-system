@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict')
-const { createHash, randomBytes, randomUUID } = require('node:crypto')
+const { createHash, createHmac, randomBytes, randomUUID } = require('node:crypto')
 const { before, beforeEach, afterEach, test } = require('node:test')
-const { Controller, Get, Module, UseGuards } = require('@nestjs/common')
+const { Controller, Get, Module, ServiceUnavailableException, UseGuards } = require('@nestjs/common')
 const { ApiValidationPipe } = require('../dist/shared/api-validation.pipe.js')
 const { ConfigService } = require('@nestjs/config')
 const { NestFactory } = require('@nestjs/core')
@@ -10,14 +10,17 @@ const { getRepositoryToken } = require('@nestjs/typeorm')
 const { QueryFailedError } = require('typeorm')
 const { AccountsService } = require('../dist/features/accounts/accounts.service.js')
 const { Account } = require('../dist/features/accounts/entities/account.entity.js')
+const { Role } = require('../dist/features/accounts/entities/role.entity.js')
 const { JwtAuthGuard, JwtStrategy, Roles, RolesGuard } = require('../dist/features/auth/index.js')
 const { AuthController } = require('../dist/features/auth/auth.controller.js')
 const { AuthService } = require('../dist/features/auth/auth.service.js')
 const { LoginSession } = require('../dist/features/auth/entities/login-session.entity.js')
 const { PasswordReset } = require('../dist/features/auth/entities/password-reset.entity.js')
-const { PasswordResetMailer } = require('../dist/features/auth/password-reset-mailer.js')
+const { Otp } = require('../dist/features/auth/entities/otp.entity.js')
+const { OtpService } = require('../dist/features/auth/otp.service.js')
+const { MailService } = require('../dist/features/mail/mail.service.js')
 const { JwtConfig } = require('../dist/features/auth/jwt.config.js')
-const { LoginRateLimiter, PasswordRecoveryRateLimiter, RegistrationRateLimiter } = require('../dist/features/auth/login-rate-limiter.js')
+const { LoginRateLimiter, OtpRateLimiter, PasswordRecoveryRateLimiter, RegistrationRateLimiter } = require('../dist/features/auth/login-rate-limiter.js')
 const { InternshipProgramsController } = require('../dist/features/internship-programs/internship-programs.controller.js')
 const { InternshipProgramsService } = require('../dist/features/internship-programs/internship-programs.service.js')
 const { hashPassword, verifyPassword } = require('../dist/shared/password.js')
@@ -43,11 +46,21 @@ let nextResetId
 const emails = []
 const mailer = {
   ensureConfigured() {},
-  async send(to, token, minutes) {
-    emails.push({ to, token, minutes })
+  async send(to, template, data) {
+    emails.push({ to, template, ...data })
+  },
+  notify(to, template, fullName) {
+    emails.push({ to, template, fullName })
   },
 }
+const otps = new Map()
+function findOtp(where) {
+  return [...otps.values()].find(otp => Object.entries(where).every(([key, value]) =>
+    key === 'expiresAt' ? otp.expiresAt <= value.value : otp[key] === value,
+  ))
+}
 const accountRepository = {
+  existsBy: async ({ identityNumber }) => currentAccount?.identityNumber === identityNumber,
   findOneBy: async ({ email }) => {
     return email.toLowerCase() === currentAccount?.email.toLowerCase() ? currentAccount : null
   },
@@ -67,20 +80,19 @@ const accountRepository = {
     return currentAccount
   },
 }
-const accounts = new AccountsService(
-  accountRepository,
-  { findOneBy: async ({ name }) => name === internRole.name ? internRole : null },
-  { get: () => undefined },
-)
+const roles = { findOneBy: async ({ name }) => name === internRole.name ? internRole : null }
+const accounts = new AccountsService(accountRepository, roles, { get: () => undefined })
 const sessions = new Map()
 const sessionRepository = {
   manager: {
     async transaction(isolationOrWork, work = isolationOrWork) {
-      const before = structuredClone({ sessions, currentAccount, reset })
+      const before = structuredClone({ sessions, currentAccount, reset, otps })
       try {
         return await work({
           getRepository(entity) {
             if (entity === Account) return accountRepository
+            if (entity === Role) return roles
+            if (entity === Otp) return otpRepository
             if (entity === PasswordReset) return resetRepository
             assert.equal(entity, LoginSession)
             return sessionRepository
@@ -89,6 +101,8 @@ const sessionRepository = {
       } catch (error) {
         currentAccount = before.currentAccount
         reset = before.reset
+        otps.clear()
+        for (const [id, otp] of before.otps) otps.set(id, otp)
         sessions.clear()
         for (const [id, session] of before.sessions) sessions.set(id, session)
         throw error
@@ -115,6 +129,22 @@ const sessionRepository = {
     return { affected: 1 }
   },
 }
+const otpRepository = {
+  manager: sessionRepository.manager,
+  create: data => data,
+  findOne: async ({ where }) => structuredClone(findOtp(where)),
+  insert: async otp => otps.set(otp.requestId, structuredClone(otp)),
+  save: async otp => otps.set(otp.requestId, structuredClone(otp)),
+  async update(where, fields) {
+    const otp = findOtp(where)
+    if (otp) Object.assign(otp, fields)
+  },
+  async delete(where) {
+    const otp = findOtp(where)
+    if (otp) otps.delete(otp.requestId)
+  },
+}
+
 function matchesReset(where) {
   if (!reset) return false
   if (where.id && where.id !== reset.id) return false
@@ -173,6 +203,7 @@ const secret = randomBytes(32).toString('hex')
 const refreshSecret = randomBytes(32).toString('hex')
 const settings = {
   FRONTEND_ORIGIN: origin,
+  OTP_SECRET: randomBytes(32).toString('hex'),
   JWT_ACCESS_SECRET: secret,
   JWT_ACCESS_EXPIRES_IN: '600',
   JWT_REFRESH_SECRET: refreshSecret,
@@ -188,7 +219,10 @@ Module({
     RegistrationRateLimiter,
     { provide: InternshipProgramsService, useValue: { create: async input => input } },
     PasswordRecoveryRateLimiter,
-    { provide: PasswordResetMailer, useValue: mailer },
+    OtpService,
+    OtpRateLimiter,
+    { provide: MailService, useValue: mailer },
+    { provide: getRepositoryToken(Otp), useValue: otpRepository },
     { provide: getRepositoryToken(PasswordReset), useValue: resetRepository },
     JwtStrategy,
     JwtConfig,
@@ -210,6 +244,7 @@ beforeEach(async () => {
   reset = null
   nextResetId = 1
   emails.length = 0
+  otps.clear()
   sessions.clear()
   app = await NestFactory.create(TestModule, { logger: false })
   app.setGlobalPrefix('api')
@@ -225,12 +260,13 @@ afterEach(async () => {
 function postAuth(path, body) {
   return fetch(`${baseUrl}/api/auth/${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Origin: origin },
     body: JSON.stringify(body),
   })
 }
 
-const register = body => postAuth('register', body)
+const startRegister = body => postAuth('register', body)
+const register = async body => finishOtp(await startRegister(body))
 const forgotPassword = email => postAuth('forgot-password', { email })
 const resetPassword = (token, newPassword) => postAuth('reset-password', { token, newPassword })
 
@@ -240,7 +276,27 @@ async function assertAuthError(response, statusCode, message) {
   assert.deepEqual(await response.json(), { statusCode, error: response.statusText, message })
 }
 
-function login(body) {
+async function finishOtp(response) {
+  if (!response.ok) return response
+  const result = await response.clone().json()
+  if (!result.otpRequired) return response
+  assert.equal(response.headers.get('set-cookie'), null)
+  assert.equal(result.accessToken, undefined)
+  const { to: email, code } = emails.at(-1)
+  return postAuth('otp/verify', { email, purpose: result.purpose, requestId: result.requestId, code })
+}
+
+async function recoveryToken(address) {
+  const response = await finishOtp(await forgotPassword(address))
+  assert.equal(response.status, 200)
+  return response.json()
+}
+
+async function login(body) {
+  return finishOtp(await startLogin(body))
+}
+
+function startLogin(body) {
   return fetch(`${baseUrl}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: origin },
@@ -292,6 +348,21 @@ test('JWT configuration rejects missing, short or shared keys and invalid lifeti
   ]) {
     assert.throws(() => new JwtConfig(new ConfigService({ ...settings, ...invalid })), /JWT_/)
   }
+})
+
+test('OTP rejects a missing, short or reused secret without blocking staff login', async t => {
+  const config = app.get(ConfigService)
+  const get = config.get.bind(config)
+  let key
+  t.mock.method(config, 'get', name => name === 'OTP_SECRET' ? key : get(name))
+  for (key of [undefined, 'short', secret, refreshSecret]) {
+    const response = await forgotPassword(`user-${randomUUID()}@example.test`)
+    assert.equal(response.status, 503)
+    assert.equal((await response.json()).code, 'OTP_UNAVAILABLE')
+  }
+  assert.equal(otps.size, 0)
+  assert.equal(emails.length, 0)
+  assert.equal((await startLogin({ email, password })).status, 200)
 })
 
 test('POST /api/auth/refresh-token rotates the cookie after 410 with the current role and original session', async (context) => {
@@ -429,7 +500,7 @@ test('Concurrent refreshes rotate once and revoke the new tokens on reuse', asyn
 
 test('Cookie endpoints reject missing, null or untrusted origins before changing sessions', async () => {
   const token = readRefreshToken(await login({ email, password }))
-  for (const path of ['login', 'refresh-token', 'logout']) {
+  for (const path of ['login', 'otp/verify', 'refresh-token', 'logout']) {
     for (const value of [undefined, 'null', 'https://example.test', 'http://localhost:51730']) {
       const headers = { Cookie: `refreshToken=${token}`, 'Content-Type': 'application/json' }
       if (value) headers.Origin = value
@@ -570,7 +641,7 @@ test('POST /api/auth/register creates an intern who can sign in without exposing
   const response = await register({
     ...registration, password, email: ` ${registration.email} `, fullName: ` ${registration.fullName} `,
   })
-  assert.equal(response.status, 201)
+  assert.equal(response.status, 200)
   assert.equal(response.headers.get('cache-control'), 'no-store')
   assert.deepEqual(await response.json(), { message: 'Đăng ký thành công.' })
   assert.equal(response.headers.get('set-cookie'), null)
@@ -586,6 +657,130 @@ test('POST /api/auth/register creates an intern who can sign in without exposing
   const signedIn = await login({ email: registration.email, password })
   assert.equal(signedIn.status, 200)
   assert.deepEqual((await signedIn.json()).user.role, ['THUC_TAP_SINH'])
+})
+
+test('Registration stores only the password hash and a purpose-bound OTP HMAC until verification', async () => {
+  const response = await startRegister(registration)
+  assert.equal(response.status, 200)
+  const { requestId, purpose, expiresIn, resendAfter } = await response.json()
+  const { to: email, code } = emails[0]
+  const pending = otps.get(requestId)
+  assert.equal(purpose, 'register')
+  assert.equal(expiresIn, 300)
+  assert.equal(resendAfter, 60)
+  assert.equal(currentAccount.id, account.id)
+  assert.equal(pending.registration.password, undefined)
+  assert.ok(await verifyPassword(registration.password, pending.registration.passwordHash))
+  assert.equal(pending.code, undefined)
+  assert.equal(pending.codeHash, createHmac('sha256', settings.OTP_SECRET)
+    .update(JSON.stringify([requestId, email, purpose, null, 0, code])).digest('hex'))
+  const request = { email, requestId, purpose, code }
+  for (const changes of [
+    { email: account.email }, { requestId: randomUUID() }, { purpose: 'login' },
+    { purpose: 'forgot-password' }, { code: 123456 }, { code: '12345' },
+    { roleId: 1 }, { rememberMe: true }, { requestId: undefined },
+  ]) {
+    assert.equal((await postAuth('otp/verify', { ...request, ...changes })).status, 400)
+  }
+  assert.equal(currentAccount.id, account.id)
+  assert.equal((await postAuth('otp/verify', request)).status, 200)
+  assert.equal(otps.size, 0)
+  assert.equal(currentAccount.role.name, 'THUC_TAP_SINH')
+  assert.equal(emails.at(-1).template, 'register-success')
+  assert.equal((await postAuth('otp/verify', request)).status, 400)
+  assert.equal(emails.length, 2)
+})
+
+test('Only the intern login needs OTP and does not sign JWTs before a valid, unexpired code', async t => {
+  currentAccount.role = internRole
+  const sign = t.mock.method(app.get(JwtService), 'signAsync')
+  const response = await startLogin({ email, password, rememberMe: true })
+  assert.equal(response.headers.get('set-cookie'), null)
+  const challenge = await response.json()
+  assert.equal(challenge.otpRequired, true)
+  assert.equal(challenge.accessToken, undefined)
+  assert.equal(challenge.refreshToken, undefined)
+  assert.equal(challenge.user, undefined)
+  const { requestId, purpose } = challenge
+  const request = { email, requestId, purpose, code: emails[0].code }
+  otps.get(requestId).expiresAt = new Date(Date.now())
+  const expired = await postAuth('otp/verify', request)
+  assert.equal(expired.status, 400)
+  assert.equal((await expired.json()).code, 'OTP_INVALID')
+  assert.equal(sign.mock.callCount(), 0)
+  assert.equal(sessions.size, 0)
+})
+
+test('An intern OTP cannot create a session after a password, role or account change', async () => {
+  currentAccount.role = internRole
+  const { requestId, purpose } = await (await startLogin({ email, password })).json()
+  for (const change of [
+    { passwordHash: await hashPassword('new-password-example') },
+    { role: { name: 'HR' } }, { status: 'KHOA' }, { id: 15 }, { email: registration.email },
+  ]) {
+    currentAccount = { ...account, role: internRole, ...change }
+    const response = await postAuth('otp/verify', { email, purpose, requestId, code: emails[0].code })
+    assert.equal(response.status, 401)
+    assert.equal(response.headers.get('set-cookie'), null)
+  }
+  assert.equal(sessions.size, 0)
+})
+
+test('OTP cooldown applies to restarts, resending rotates the code and keeps the attempt count', async t => {
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const { requestId, purpose } = await (await forgotPassword(email)).json()
+  const request = { email, purpose, requestId }
+  for (const response of [await forgotPassword(email), await postAuth('otp/send', request)]) {
+    assert.equal(response.status, 429)
+    assert.equal((await response.json()).code, 'OTP_COOLDOWN')
+  }
+  for (let i = 0; i < 3; i++) {
+    now += 60_000
+    const previous = emails.at(-1).code
+    assert.equal((await postAuth('otp/send', request)).status, 200)
+    const rejected = await postAuth('otp/verify', { ...request, code: previous })
+    assert.equal(rejected.status, 400)
+    assert.equal(otps.get(requestId).attempts, i + 1)
+  }
+  now += 60_000
+  const blocked = await postAuth('otp/send', request)
+  assert.equal(blocked.status, 429)
+  assert.equal((await blocked.json()).code, 'OTP_RESEND_LIMIT')
+  assert.equal(emails.length, 4)
+  const next = await (await forgotPassword(email)).json()
+  assert.notEqual(next.requestId, requestId)
+  assert.equal((await postAuth('otp/verify', { ...request, code: emails[3].code })).status, 400)
+  assert.equal((await postAuth('otp/verify', { ...request, requestId: next.requestId, code: emails[4].code })).status, 200)
+})
+
+test('Registration and mandatory login fail safely when the mail provider rejects sending', async t => {
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const send = t.mock.method(mailer, 'send', async () => {
+    now += 2_000
+    throw new ServiceUnavailableException('Không thể gửi email.')
+  })
+  currentAccount.role = internRole
+  for (const start of [() => startRegister(registration), () => startLogin({ email, password })]) {
+    const response = await start()
+    assert.equal(response.status, 503)
+    assert.equal(response.headers.get('set-cookie'), null)
+    const failure = await response.json()
+    assert.equal(failure.code, 'MAIL_UNAVAILABLE')
+    assert.equal(failure.retryAfter, 58)
+    assert.match(failure.message, /58 giây/)
+    const retry = await start()
+    assert.equal(retry.status, 429)
+    assert.equal((await retry.json()).retryAfter, failure.retryAfter)
+  }
+  assert.equal(send.mock.callCount(), 2)
+  for (const otp of otps.values()) assert.equal(otp.codeHash, null)
+  assert.equal(sessions.size, 0)
+  assert.equal(currentAccount.id, account.id)
+  send.mock.restore()
+  now += 58_000
+  assert.equal((await startLogin({ email, password })).status, 200)
 })
 
 test('POST /api/auth/register rejects missing or invalid fields before creating an account', async context => {
@@ -659,17 +854,28 @@ test('POST /api/auth/register rejects client-supplied roles and account status',
   assert.equal(sessions.size, 0)
 })
 
-test('Registration rejects an existing email and a concurrent unique key violation', async context => {
-  const create = context.mock.method(accounts, 'create')
+test('Duplicate email or identity rejects registration before OTP and allows an immediate correction', async () => {
+  currentAccount.identityNumber = registration.identityNumber
   const duplicate = await register({ ...registration, email: ` ${email.toUpperCase()} ` })
   await assertAuthError(duplicate, 409, 'Email đã được sử dụng.')
-  assert.equal(create.mock.callCount(), 0)
+  await assertAuthError(await startRegister(registration), 409, 'Email hoặc số căn cước đã được sử dụng.')
+  assert.equal(emails.length, 0)
+  assert.equal(otps.size, 0)
+  const corrected = await startRegister({ ...registration, identityNumber: '012345678902' })
+  assert.equal(corrected.status, 200)
+  assert.equal(emails.length, 1)
+  assert.equal(otps.size, 1)
+})
 
+test('A concurrent registration conflict consumes the OTP without sending a success email', async context => {
   context.mock.method(accountRepository, 'save', async () => {
     throw new QueryFailedError('INSERT', [], Object.assign(new Error('duplicate'), { code: 'ER_DUP_ENTRY' }))
   })
   const conflict = await register(registration)
   await assertAuthError(conflict, 409, 'Email hoặc số căn cước đã được sử dụng.')
+  assert.equal(otps.size, 0)
+  assert.deepEqual(emails.map(mail => mail.template), ['register'])
+  assert.equal((await startRegister({ ...registration, identityNumber: '012345678902' })).status, 200)
 })
 
 test('Registration cannot fall back to another role if the intern role is missing', async context => {
@@ -679,77 +885,70 @@ test('Registration cannot fall back to another role if the intern role is missin
   assert.equal(create.mock.callCount(), 0)
 })
 
-test('Forgot password returns the same response and sends a token only to the registered address', async context => {
+test('Forgot password issues identical challenges without disclosing account existence or status', async context => {
   const response = await forgotPassword(` ${email.toUpperCase()} `)
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('cache-control'), 'no-store')
   assert.equal(response.headers.get('set-cookie'), null)
-  const result = await response.json()
-  assert.deepEqual(result, { message: 'Nếu email đã được đăng ký, bạn sẽ nhận được liên kết đặt lại mật khẩu.' })
-  assert.equal(emails.length, 1)
-  const { to, token, minutes } = emails[0]
-  assert.equal(to, email)
-  assert.match(token, /^[0-9a-f]{64}$/)
-  assert.equal(reset.accountId, account.id)
-  assert.equal(reset.tokenHash, createHash('sha256').update(token).digest('hex'))
-  assert.equal(reset.expiresAt - reset.createdAt, minutes * 60_000)
-  assert.equal(minutes, 15)
-  assert.ok(!JSON.stringify([reset, result]).includes(token))
+  const { requestId, ...result } = await response.json()
+  assert.equal(result.purpose, 'forgot-password')
+  assert.equal(result.token, undefined)
+  assert.equal(reset, null)
+  assert.equal(emails[0].to, email)
+  assert.equal(emails[0].template, 'forgot-password')
+  assert.match(emails[0].code, /^[0-9]{6}$/)
 
   const unknown = await forgotPassword('unknown@example.test')
-  currentAccount.status = 'KHOA'
-  const locked = await forgotPassword(email)
+  currentAccount = { ...account, status: 'KHOA', email: 'locked@example.test' }
+  const locked = await forgotPassword(currentAccount.email)
   context.mock.method(accountRepository, 'findOne', async () => account)
   const accented = await forgotPassword('méntor@example.test')
   for (const other of [unknown, locked, accented]) {
     assert.equal(other.status, response.status)
     assert.equal(other.headers.get('set-cookie'), null)
-    assert.deepEqual(await other.json(), result)
+    const { requestId: otherId, ...body } = await other.json()
+    assert.notEqual(otherId, requestId)
+    assert.deepEqual(body, result)
+    const otp = otps.get(otherId)
+    assert.equal(otp.accountId, null)
+    const denied = await postAuth('otp/verify', {
+      email: otp.email, requestId: otherId, purpose: otp.purpose, code: emails[0].code,
+    })
+    assert.equal(denied.status, 400)
   }
   assert.equal(emails.length, 1)
 })
 
-test('The mailer uses the configured frontend and refuses incomplete or insecure production settings', async context => {
-  const config = {
-    NODE_ENV: 'production', FRONTEND_ORIGIN: 'https://app.example.test',
-    SMTP_HOST: 'smtp.example.test', SMTP_PORT: '587', SMTP_FROM: 'sender@example.test',
-    SMTP_USER: 'sender', SMTP_PASSWORD: 'test-password',
-  }
-  for (const change of [{ SMTP_HOST: '' }, { SMTP_PASSWORD: '' }, { FRONTEND_ORIGIN: origin }]) {
-    const invalid = new PasswordResetMailer(new ConfigService({ ...config, ...change }))
-    assert.throws(() => invalid.ensureConfigured(), error => error.getStatus() === 503)
-  }
-  const sender = new PasswordResetMailer(new ConfigService(config))
-  const send = context.mock.method(sender.ensureConfigured(), 'sendMail', async () => {})
-  const token = randomBytes(32).toString('hex')
-  await sender.send(email, token, 15)
-  const message = send.mock.calls[0].arguments[0]
-  assert.equal(message.to.address, email)
-  const link = `${config.FRONTEND_ORIGIN}/reset-password#token=${token}`
-  assert.ok(message.text.includes(link))
-  assert.ok(message.html.includes(`href="${link}"`))
+test('Only a verified recovery code issues a short-lived, hashed reset token', async () => {
+  const { token, expiresIn } = await recoveryToken(email)
+  assert.match(token, /^[0-9a-f]{64}$/)
+  assert.equal(reset.accountId, account.id)
+  assert.equal(reset.tokenHash, createHash('sha256').update(token).digest('hex'))
+  assert.equal(reset.expiresAt - reset.createdAt, expiresIn * 1000)
+  assert.equal(expiresIn, 900)
+  assert.ok(!JSON.stringify([reset, emails]).includes(token))
 })
 
-test('A failed delivery invalidates its token without revealing the account', async context => {
-  context.mock.method(mailer, 'send', async () => { throw new Error('SMTP unavailable') })
-  const known = await forgotPassword(email)
-  const unknown = await forgotPassword('unknown@example.test')
-  assert.equal(known.status, 200)
-  assert.deepEqual(await known.json(), await unknown.json())
+test('A failed delivery invalidates its code without revealing the account', async context => {
+  context.mock.method(mailer, 'send', async () => { throw new Error('Delivery failed') })
+  const { requestId, ...known } = await (await forgotPassword(email)).json()
+  const { requestId: unknownId, ...unknown } = await (await forgotPassword('unknown@example.test')).json()
+  assert.notEqual(requestId, unknownId)
+  assert.deepEqual(known, unknown)
+  assert.equal(otps.get(requestId).codeHash, null)
   assert.equal(reset, null)
 })
 
-test('A delayed failure of the first email cannot invalidate a newer link', async context => {
-  let failFirst
-  const pending = new Promise((_, reject) => { failFirst = reject })
-  context.mock.method(mailer, 'send').mock.mockImplementationOnce(() => pending)
-  assert.equal((await forgotPassword(email)).status, 200)
-  assert.equal((await forgotPassword(email)).status, 200)
-  assert.equal(emails.length, 1)
-
-  failFirst(new Error('SMTP timeout'))
+test('A delayed delivery failure cannot invalidate a newer OTP', async context => {
+  const pending = Promise.withResolvers()
+  context.mock.method(mailer, 'send').mock.mockImplementationOnce(() => pending.promise)
+  const { requestId, purpose } = await (await forgotPassword(email)).json()
+  otps.get(requestId).sentAt = new Date(Date.now() - 61_000)
+  const response = await postAuth('otp/send', { email, requestId, purpose })
+  pending.reject(new Error('timeout'))
   await new Promise(resolve => setImmediate(resolve))
-  assert.equal((await resetPassword(emails[0].token, 'new-password-example')).status, 200)
+  assert.equal((await finishOtp(response)).status, 200)
+  assert.ok(reset)
 })
 
 test('Recovery DTOs reject malformed tokens, invalid credentials and extra fields', async () => {
@@ -757,8 +956,7 @@ test('Recovery DTOs reject malformed tokens, invalid credentials and extra field
     assert.equal((await postAuth('forgot-password', body)).status, 400)
   }
   assert.equal(emails.length, 0)
-  await forgotPassword(email)
-  const { token } = emails[0]
+  const { token } = await recoveryToken(email)
   for (const changes of [
     { token: 'bad' }, { token: null }, { newPassword: 123456 }, { newPassword: 'short' },
     { newPassword: 'á'.repeat(37) }, { newPassword: 'password\ud800' }, { accountId: 9 },
@@ -771,12 +969,10 @@ test('Recovery DTOs reject malformed tokens, invalid credentials and extra field
 
 test('A newly registered intern can reset the password once and sign in only with the new password', async () => {
   const { email, password } = registration
-  assert.equal((await register(registration)).status, 201)
-  assert.equal((await forgotPassword(email)).status, 200)
-  assert.equal(emails[0].to, email)
+  assert.equal((await register(registration)).status, 200)
+  const { token } = await recoveryToken(email)
+  assert.equal(emails.at(-1).to, email)
   assert.equal(reset.accountId, currentAccount.id)
-
-  const { token } = emails[0]
   const newPassword = 'new-intern-password'
   const response = await resetPassword(token, newPassword)
   assert.equal(response.status, 200)
@@ -789,7 +985,9 @@ test('A newly registered intern can reset the password once and sign in only wit
   assert.equal(sessions.size, 0)
 
   const reused = await resetPassword(token, 'another-password-example')
-  await assertAuthError(reused, 400, 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.')
+  assert.equal(reused.status, 400)
+  assert.equal(reused.headers.get('set-cookie'), null)
+  assert.equal((await reused.json()).code, 'RESET_TOKEN_INVALID')
   assert.equal((await login({ email, password })).status, 401)
   const signedIn = await login({ email, password: newPassword })
   assert.equal(signedIn.status, 200)
@@ -799,13 +997,14 @@ test('A newly registered intern can reset the password once and sign in only wit
 })
 
 test('Reset requires the latest link, an active account and a different password', async () => {
-  await forgotPassword(email)
-  await forgotPassword(email)
-  const [first, last] = emails
+  const first = await recoveryToken(email)
+  const last = await recoveryToken(email)
   assert.notEqual(first.token, last.token)
   assert.equal((await resetPassword(first.token, 'new-password-example')).status, 400)
   assert.equal((await resetPassword(last.token, '      ')).status, 400)
-  assert.equal((await resetPassword(last.token, password)).status, 400)
+  const unchanged = await resetPassword(last.token, password)
+  assert.equal(unchanged.status, 400)
+  assert.equal((await unchanged.json()).code, 'PASSWORD_UNCHANGED')
   currentAccount.status = 'KHOA'
   assert.equal((await resetPassword(last.token, 'new-password-example')).status, 400)
   assert.equal(currentAccount.passwordHash, account.passwordHash)
@@ -815,13 +1014,15 @@ test('Reset requires the latest link, an active account and a different password
 test('POST /api/auth/reset-password rejects an expired token without changing the password or session', async () => {
   const signedIn = await login({ email, password })
   const { accessToken } = await signedIn.json()
-  await forgotPassword(email)
+  const { token } = await recoveryToken(email)
   const now = Date.now()
   reset.createdAt = new Date(now - 16 * 60_000)
   reset.expiresAt = new Date(now - 60_000)
 
-  const expired = await resetPassword(emails[0].token, 'new-password-example')
-  await assertAuthError(expired, 400, 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.')
+  const expired = await resetPassword(token, 'new-password-example')
+  assert.equal(expired.status, 400)
+  assert.equal(expired.headers.get('set-cookie'), null)
+  assert.equal((await expired.json()).code, 'RESET_TOKEN_INVALID')
   assert.equal(currentAccount.passwordHash, account.passwordHash)
   assert.equal(reset.usedAt, null)
   assert.equal((await request('auth/me', accessToken)).status, 200)
@@ -833,8 +1034,7 @@ test('Only one concurrent reset succeeds and revokes all old access and refresh 
   const renewed = await refresh(readRefreshToken(second))
   assert.equal(renewed.status, 200)
   sessions.set('other', { accountId: 8 })
-  await forgotPassword(email)
-  const { token } = emails[0]
+  const { token } = await recoveryToken(email)
   const results = await Promise.all([resetPassword(token, 'new-password-example'), resetPassword(token, 'new-password-example')])
   assert.deepEqual(results.map(r => r.status).sort(), [200, 400])
   assert.ok(reset.usedAt instanceof Date)
@@ -850,9 +1050,9 @@ test('Only one concurrent reset succeeds and revokes all old access and refresh 
 })
 
 test('A reset rolls back the password and token if revoking sessions fails', async context => {
-  await forgotPassword(email)
+  const { token } = await recoveryToken(email)
   context.mock.method(sessionRepository, 'update', async () => { throw new Error('database error') })
-  assert.equal((await resetPassword(emails[0].token, 'new-password-example')).status, 500)
+  assert.equal((await resetPassword(token, 'new-password-example')).status, 500)
   assert.equal(currentAccount.passwordHash, account.passwordHash)
   assert.ok(!reset.usedAt)
 })
@@ -869,10 +1069,13 @@ test('Recovery limits apply to unknown emails and IPs separately from login', as
   let now = Date.now()
   context.mock.method(Date, 'now', () => now)
   const unknown = 'unknown@example.test'
-  for (let i = 0; i < 3; i++) assert.equal((await forgotPassword(unknown)).status, 200)
+  for (let i = 0; i < 3; i++) {
+    assert.equal((await forgotPassword(unknown)).status, 200)
+    now += 60_000
+  }
   const blocked = await forgotPassword(` ${unknown.toUpperCase()} `)
   assert.equal(blocked.status, 429)
-  assert.equal(blocked.headers.get('retry-after'), '900')
+  assert.equal(blocked.headers.get('retry-after'), '720')
   assert.equal((await login({ email: unknown, password })).status, 401)
   now += 900_000
   assert.equal((await forgotPassword(unknown)).status, 200)
@@ -895,6 +1098,7 @@ for (const { id, email, role } of loginAccounts) {
     assert.equal(response.headers.get('cache-control'), 'no-store')
     assert.deepEqual(lookup.mock.calls[0].arguments, [email])
 
+    assert.equal(emails.length, role === 'THUC_TAP_SINH' ? 1 : 0)
     const result = await response.json()
     const token = jwt.verify(result.accessToken)
     const refreshToken = readRefreshToken(response)

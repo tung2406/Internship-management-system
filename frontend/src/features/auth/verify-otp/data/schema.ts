@@ -1,10 +1,8 @@
 import { z } from 'zod'
+import { authFields } from '../../validation'
 
 export const verifyOtpSchema = z.object({
-  code: z
-    .string()
-    .trim()
-    .regex(/^[0-9]{6}$/, 'Mã OTP phải gồm 6 chữ số.'),
+  code: authFields.otpCode,
 })
 
 export type VerifyOtpFormValues = z.infer<typeof verifyOtpSchema>

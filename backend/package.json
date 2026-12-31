@@ -23,7 +23,6 @@
     "class-validator": "^0.15.1",
     "dotenv": "^16.6.1",
     "mysql2": "^3.0.0",
-    "nodemailer": "^11.4.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "typeorm": "^0.3.31",
@@ -34,6 +33,7 @@
     "@nestjs/cli": "^11.0.0",
     "@types/node": "^20.19.0",
     "@types/validator": "^13.15.11",
+    "nodemailer": "^11.4.1",
     "typescript": "~5.9.3"
   }
 }

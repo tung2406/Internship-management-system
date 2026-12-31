@@ -19,12 +19,14 @@ import { AuthService } from './auth.service'
 import { CurrentUser } from './decorators/current-user.decorator'
 import { ForgotPasswordDto } from './dto/forgot-password.dto'
 import { LoginDto } from './dto/login.dto'
+import { ResendOtpDto, VerifyOtpDto } from './dto/otp.dto'
 import { RegisterDto } from './dto/register.dto'
 import { ResetPasswordDto } from './dto/reset-password.dto'
 import { JwtAuthGuard, readBearerToken } from './guards/jwt-auth.guard'
 import { OriginGuard } from './guards/origin.guard'
 import {
   LoginRateLimiter,
+  OtpRateLimiter,
   PasswordRecoveryRateLimiter,
   RegistrationRateLimiter,
 } from './login-rate-limiter'
@@ -32,10 +34,12 @@ import {
 function checkLimit(response: ServerResponse, retryAfter: number, action: string) {
   if (!retryAfter) return
   response.setHeader('Retry-After', retryAfter)
-  throw new HttpException(
-    `Bạn đã ${action} quá nhiều lần. Vui lòng thử lại sau ${retryAfter} giây.`,
-    HttpStatus.TOO_MANY_REQUESTS,
-  )
+  throw new HttpException({
+    statusCode: HttpStatus.TOO_MANY_REQUESTS,
+    code: 'RATE_LIMITED',
+    message: `Bạn đã ${action} quá nhiều lần. Vui lòng thử lại sau ${retryAfter} giây.`,
+    retryAfter,
+  }, HttpStatus.TOO_MANY_REQUESTS)
 }
 
 function refreshCookie(token: string, maxAge?: number) {
@@ -63,9 +67,11 @@ export class AuthController {
     private readonly limiter: LoginRateLimiter,
     private readonly registrationLimiter: RegistrationRateLimiter,
     private readonly recoveryLimiter: PasswordRecoveryRateLimiter,
+    private readonly otpLimiter: OtpRateLimiter,
   ) {}
 
   @Post('register')
+  @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
   register(
     @Body() input: RegisterDto,
@@ -112,6 +118,35 @@ export class AuthController {
     checkLimit(response, this.limiter.consume(ip, input.email), 'thử đăng nhập')
 
     const result = await this.auth.login(input)
+    if ('otpRequired' in result) return result
+    this.limiter.resetEmail(input.email)
+    return sendSession(response, result)
+  }
+
+  @Post('otp/send')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  resendOtp(
+    @Body() input: ResendOtpDto,
+    @Ip() ip: string,
+    @Res({ passthrough: true }) response: ServerResponse,
+  ) {
+    checkLimit(response, this.otpLimiter.consume(ip), 'yêu cầu OTP')
+    return this.auth.resendOtp(input)
+  }
+
+  @Post('otp/verify')
+  @UseGuards(OriginGuard)
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  async verifyOtp(
+    @Body() input: VerifyOtpDto,
+    @Ip() ip: string,
+    @Res({ passthrough: true }) response: ServerResponse,
+  ) {
+    checkLimit(response, this.otpLimiter.consume(ip), 'xác thực OTP')
+    const result = await this.auth.verifyOtp(input)
+    if (!('accessToken' in result)) return result
     this.limiter.resetEmail(input.email)
     return sendSession(response, result)
   }

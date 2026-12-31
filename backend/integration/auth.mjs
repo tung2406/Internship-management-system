@@ -8,13 +8,25 @@ import { createServer } from 'vite'
 import { Account } from '../dist/features/accounts/entities/account.entity.js'
 import { LoginSession } from '../dist/features/auth/entities/login-session.entity.js'
 import { PasswordReset } from '../dist/features/auth/entities/password-reset.entity.js'
-import { PasswordResetMailer } from '../dist/features/auth/password-reset-mailer.js'
+import { Otp } from '../dist/features/auth/entities/otp.entity.js'
+import { OtpRateLimiter } from '../dist/features/auth/login-rate-limiter.js'
+import { MailerSendProvider } from '../dist/features/mail/mailersend.provider.js'
 import { origin, startAuthApp } from './auth-app.cjs'
 
 const root = resolve(import.meta.dirname, '../../frontend')
 const originalAdapter = axios.defaults.adapter
 const http = axios.getAdapter('http')
 const calls = []
+const emails = []
+
+function otpRequest(challenge, recipient = credentials.email) {
+  const { requestId, purpose } = challenge
+  const { email, content } = emails.at(-1)
+  assert.equal(email, recipient)
+  const code = content.text.match(/^\d{6}$/m)?.[0]
+  assert.ok(code && content.html.includes(code))
+  return { email, purpose, requestId, code }
+}
 const redirects = []
 let app, db, baseURL, vite, api, store, refreshCookie, credentials, registration, getServerErrorMessage
 const auth = () => store.getState().auth
@@ -53,6 +65,9 @@ async function loadFrontend() {
 before(async () => {
   app = await startAuthApp()
   db = app.get(DataSource)
+  const provider = app.get(MailerSendProvider)
+  provider.ensureConfigured = () => {}
+  provider.send = async (email, subject, content) => emails.push({ email, subject, content })
   baseURL = (await app.getUrl()) + '/api'
   process.env.VITE_API_URL = baseURL
   axios.defaults.adapter = send
@@ -71,6 +86,9 @@ after(async () => {
 
 beforeEach(async () => {
   auth().reset()
+  // Give each case a fresh IP window, just as it would have in a separate app.
+  Object.assign(app.get(OtpRateLimiter), new OtpRateLimiter())
+  emails.length = 0
   refreshCookie = ''
   redirects.length = 0
   credentials = { email: `auth-${randomUUID()}@example.test`, password: randomUUID() }
@@ -82,7 +100,14 @@ beforeEach(async () => {
     gender: 'NU',
     identityNumber: String(randomInt(1e12)).padStart(12, '0'),
   }
-  const result = await api.registerApi(registration)
+  const challenge = await api.registerApi(registration)
+  assert.equal(challenge.purpose, 'register')
+  assert.equal(await db.getRepository(Account).countBy({ email: credentials.email }), 0)
+  const pending = await db.getRepository(Otp).findOneByOrFail({ requestId: challenge.requestId })
+  assert.equal(pending.registration.password, undefined)
+  assert.match(pending.codeHash, /^[0-9a-f]{64}$/)
+  const result = await api.verifyOtpApi(otpRequest(challenge))
+  assert.match(emails.at(-1).subject, /Đăng ký thành công/)
   assert.deepEqual(result, { message: 'Đăng ký thành công.' })
   calls.length = 0
 })
@@ -91,6 +116,7 @@ afterEach(async () => {
   if (!credentials) return
   // Only remove this case's account. Its login sessions cascade on delete.
   await db.transaction(async manager => {
+    await manager.delete(Otp, { email: credentials.email })
     const account = await manager.findOneBy(Account, { email: credentials.email })
     if (!account) return
     await manager.delete(PasswordReset, { accountId: account.id })
@@ -99,7 +125,12 @@ afterEach(async () => {
 })
 
 async function login(rememberMe = true) {
-  const result = await api.loginApi({ ...credentials, rememberMe })
+  const previousCookie = refreshCookie
+  const challenge = await api.loginApi({ ...credentials, rememberMe })
+  assert.equal(challenge.purpose, 'login')
+  assert.equal(challenge.accessToken, undefined)
+  assert.equal(refreshCookie, previousCookie)
+  const result = await api.verifyOtpApi(otpRequest(challenge))
   assert.deepEqual(Object.keys(result).sort(), ['accessToken', 'user'])
   assert.ok(refreshCookie)
   auth().setAccessToken(result.accessToken, rememberMe)
@@ -143,6 +174,35 @@ test('Registration, login, CORS and protected routes match the frontend contract
   await assert.rejects(api.apiClient.post('/departments', {}), { status: 403 })
   assert.equal(auth().accessToken, accessToken)
   assert.ok(!calls.includes('/auth/refresh-token'))
+})
+
+test('Duplicate identity blocks mail and a conflict during verification allows immediate correction', async t => {
+  const email = `signup-${randomUUID()}@example.test`
+  const otps = db.getRepository(Otp)
+  const accounts = db.getRepository(Account)
+  t.after(async () => {
+    await otps.delete({ email })
+    await accounts.delete({ email })
+  })
+  const sent = emails.length
+  await assert.rejects(api.registerApi({ ...registration, email }), { status: 409 })
+  assert.equal(emails.length, sent)
+  assert.equal(await otps.countBy({ email }), 0)
+
+  const identityNumber = String(randomInt(1e12)).padStart(12, '0')
+  const pending = await api.registerApi({ ...registration, email, identityNumber })
+  const request = otpRequest(pending, email)
+  // The existing test account claims the number while registration is pending.
+  await accounts.update({ email: credentials.email }, { identityNumber })
+  await assert.rejects(api.verifyOtpApi(request), { status: 409 })
+  assert.equal(await otps.countBy({ email }), 0)
+  assert.equal(await accounts.countBy({ email }), 0)
+  assert.equal(emails.length, sent + 1)
+  await assert.rejects(api.verifyOtpApi(request), { status: 400 })
+
+  const corrected = await api.registerApi({ ...registration, email })
+  await api.verifyOtpApi(otpRequest(corrected, email))
+  assert.equal(await accounts.countBy({ email, identityNumber: registration.identityNumber }), 1)
 })
 
 test('Validation, duplicate registration, wrong credentials and throttling never refresh', async () => {
@@ -358,24 +418,53 @@ test('A rejected refresh on cookie reuse stops without a loop', async t => {
   assert.equal(calls.length, 2)
 })
 
-test('Password reset uses the emailed link once and revokes all sessions', async t => {
+test('MySQL allows only one concurrent OTP claim and creates just one session', async () => {
+  const challenge = await api.loginApi({ ...credentials, rememberMe: true })
+  const request = otpRequest(challenge)
+  const sessions = db.getRepository(LoginSession)
+  const { id: accountId } = await db.getRepository(Account).findOneByOrFail({ email: credentials.email })
+  assert.equal(await sessions.countBy({ accountId }), 0)
+  const results = await Promise.allSettled([api.verifyOtpApi(request), api.verifyOtpApi(request)])
+  assert.equal(results.filter(result => result.status === 'fulfilled').length, 1)
+  assert.equal(results.find(result => result.status === 'rejected').reason.status, 400)
+  assert.equal(await sessions.countBy({ accountId }), 1)
+})
+
+test('Resends rotate the code and concurrent wrong attempts share the same MySQL limit', async () => {
+  const challenge = await api.loginApi({ ...credentials, rememberMe: true })
+  const first = otpRequest(challenge)
+  const { code, ...request } = first
+  await assert.rejects(api.sendOtpApi(request), { status: 429 })
+  const otps = db.getRepository(Otp)
+  await otps.update({ requestId: request.requestId }, { sentAt: new Date(Date.now() - 61_000) })
+  await api.sendOtpApi(request)
+  const latest = otpRequest(challenge)
+  assert.ok(latest.code !== code)
+  const results = await Promise.allSettled(Array.from({ length: 6 }, () => api.verifyOtpApi(first)))
+  assert.deepEqual(results.map(r => r.reason.status).sort(), [400, 400, 400, 400, 429, 429])
+  await assert.rejects(api.verifyOtpApi(latest), { status: 429 })
+  assert.equal((await otps.findOneByOrFail({ requestId: request.requestId })).attempts, 5)
+  assert.equal(refreshCookie, '')
+})
+
+test('Password reset verifies OTP once, revokes sessions and rejects pending logins', async () => {
   const first = await login()
   const firstCookie = refreshCookie
   const second = await login()
-  const mail = Promise.withResolvers()
-  const transport = app.get(PasswordResetMailer).ensureConfigured()
-  t.mock.method(transport, 'sendMail', async message => mail.resolve(message))
-  const result = await api.forgotPasswordApi({ email: credentials.email })
-  assert.deepEqual(Object.keys(result), ['message'])
-  const message = await mail.promise
-  assert.equal(message.to.address, credentials.email)
-  const link = new URL(message.text.split('\n\n')[1])
-  assert.equal(link.origin + link.pathname, origin + '/reset-password')
-  const token = new URLSearchParams(link.hash.slice(1)).get('token')
+  const pending = otpRequest(await api.loginApi({ ...credentials, rememberMe: true }))
+  const challenge = await api.forgotPasswordApi({ email: credentials.email })
+  assert.equal(challenge.purpose, 'forgot-password')
+  const recovery = otpRequest(challenge)
+  const { token } = await api.verifyOtpApi(recovery)
+  await assert.rejects(api.verifyOtpApi(recovery), { status: 400 })
   assert.match(token, /^[a-f0-9]{64}$/)
   const payload = { token, newPassword: randomUUID() }
-  const reset = await api.resetPasswordApi(payload)
-  assert.equal(typeof reset.message, 'string')
+  const attempts = await Promise.allSettled([api.resetPasswordApi(payload), api.resetPasswordApi(payload)])
+  assert.equal(attempts.filter(result => result.status === 'fulfilled').length, 1)
+  assert.equal(attempts.find(result => result.status === 'rejected').reason.status, 400)
+  assert.equal(typeof attempts.find(result => result.status === 'fulfilled').value.message, 'string')
+  assert.match(emails.at(-1).subject, /Đặt lại mật khẩu thành công/)
+  await assert.rejects(api.verifyOtpApi(pending), { status: 400 })
   await assert.rejects(api.resetPasswordApi(payload), { status: 400 })
   assert.equal((await me(first.accessToken)).status, 401)
   assert.equal((await me(second.accessToken)).status, 401)

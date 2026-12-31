@@ -56,6 +56,15 @@ class CredentialRateLimiter {
 export class RegistrationRateLimiter extends CredentialRateLimiter {}
 
 @Injectable()
+export class OtpRateLimiter {
+  private readonly byIp = new AttemptCounter(IP_LIMIT)
+
+  consume(ip: string) {
+    return this.byIp.consume(ip, Date.now())
+  }
+}
+
+@Injectable()
 export class LoginRateLimiter extends CredentialRateLimiter {
   resetEmail(email: string) {
     this.byEmail.reset(loginEmailKey(email))

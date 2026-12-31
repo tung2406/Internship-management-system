@@ -33,7 +33,7 @@ export function ResetPassword({ token }: { token: string }) {
             to='/forgot-password'
             className='text-sm underline underline-offset-4'
           >
-            Yêu cầu liên kết mới
+            Yêu cầu mã OTP mới
           </Link>
         </CardFooter>
       </Card>

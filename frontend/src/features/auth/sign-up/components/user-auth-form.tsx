@@ -4,7 +4,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { AxiosError } from 'axios'
 import { AlertCircle, ArrowLeft, ArrowRight } from 'lucide-react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import { PasswordInput } from '@/components/password-input'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -25,6 +25,7 @@ import {
   isServerOrNetworkError,
 } from '@/lib/handle-server-error'
 import { cn } from '@/lib/utils'
+import { otpPage } from '../../utils'
 import { NEW_PASSWORD_MIN, todayInVietnam } from '../../validation'
 import { PasswordChecklist } from '../../components/password-checklist'
 import { signUpSchema, type SignUpFormValues } from '../data/schema'
@@ -70,7 +71,7 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
     },
   })
 
-  const password = form.watch('password')
+  const password = useWatch({ control: form.control, name: 'password' })
 
   const { mutate, isPending } = useMutation({
     mutationFn: (values: SignUpFormValues) =>
@@ -83,13 +84,8 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
         gender: values.gioiTinh,
         identityNumber: values.soCanCuoc,
       }),
-    onSuccess: () => {
-      toast.success('Đăng ký thành công. Vui lòng đăng nhập.')
-      navigate({
-        to: '/sign-in',
-        search: { redirect: redirectTo },
-        replace: true,
-      })
+    onSuccess: (challenge, values) => {
+      navigate(otpPage(challenge, values.email, redirectTo))
     },
     onError: error => {
       if (isServerOrNetworkError(error)) {

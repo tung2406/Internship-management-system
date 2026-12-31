@@ -4,38 +4,46 @@ import {
   GoneException,
   HttpStatus,
   Injectable,
-  Logger,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common'
 import { JwtService } from '@nestjs/jwt'
 import { InjectRepository } from '@nestjs/typeorm'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { IsNull, MoreThan, QueryFailedError, Repository } from 'typeorm'
+import { type EntityManager, IsNull, MoreThan, Repository } from 'typeorm'
+import { getMySqlErrorCode } from '../../database/mysql-error'
 import { hashPassword, verifyPassword } from '../../shared/password'
 import { AccountsService } from '../accounts/accounts.service'
 import { Account, AccountStatus } from '../accounts/entities/account.entity'
+import { Role } from '../accounts/entities/role.entity'
+import { MailService } from '../mail/mail.service'
 import { type AuthSession, getActiveRole } from './auth-user'
 import { ForgotPasswordDto } from './dto/forgot-password.dto'
 import { LoginDto, loginEmailKey } from './dto/login.dto'
+import { ResendOtpDto, VerifyOtpDto } from './dto/otp.dto'
 import { RegisterDto } from './dto/register.dto'
 import { ResetPasswordDto } from './dto/reset-password.dto'
 import { LoginSession } from './entities/login-session.entity'
+import { Otp } from './entities/otp.entity'
 import { PasswordReset } from './entities/password-reset.entity'
 import { JwtConfig } from './jwt.config'
 import { JwtStrategy } from './jwt.strategy'
-import { PasswordResetMailer } from './password-reset-mailer'
+import { OtpService } from './otp.service'
 
 const RESET_MINUTES = 15
-const INVALID_RESET = 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.'
+const REGISTRATION_CONFLICT = 'Email hoặc số căn cước đã được sử dụng.'
+const INVALID_RESET = {
+  statusCode: 400,
+  code: 'RESET_TOKEN_INVALID',
+  message: 'Quyền đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.',
+}
 
-function hashResetToken(token: string) {
+function hashToken(token: string) {
   return createHash('sha256').update(token).digest('hex')
 }
 
 @Injectable()
 export class AuthService {
-  private readonly logger = new Logger(AuthService.name)
   // Run bcrypt for unknown emails too, using a hash generated once per service.
   private readonly dummyHash = hashPassword('')
 
@@ -46,88 +54,125 @@ export class AuthService {
     private readonly strategy: JwtStrategy,
     @InjectRepository(LoginSession) private readonly sessions: Repository<LoginSession>,
     @InjectRepository(PasswordReset) private readonly resets: Repository<PasswordReset>,
-    private readonly mailer: PasswordResetMailer,
+    private readonly otp: OtpService,
+    private readonly mail: MailService,
   ) {}
 
   async register(input: RegisterDto) {
     if (await this.accounts.findByEmail(input.email)) {
       throw new ConflictException('Email đã được sử dụng.')
     }
+    if (await this.accounts.hasIdentityNumber(input.identityNumber)) {
+      throw new ConflictException(REGISTRATION_CONFLICT)
+    }
 
-    const role = await this.accounts.findRoleByName('THUC_TAP_SINH')
+    await this.internRole()
+    const { password, email, ...profile } = input
+    return this.otp.issue({
+      email, purpose: 'register',
+      registration: { ...profile, passwordHash: await hashPassword(password) },
+    })
+  }
+
+  private async internRole(manager?: EntityManager) {
+    const role = await this.accounts.findRoleByName('THUC_TAP_SINH', manager?.getRepository(Role))
     if (!role) {
       throw new ServiceUnavailableException('Tạm thời chưa thể đăng ký tài khoản.')
     }
-
-    try {
-      await this.accounts.create({ ...input, roleId: role.id })
-    } catch (error) {
-      // Unique indexes also handle concurrent registrations with the same email.
-      if (error instanceof QueryFailedError && error.driverError?.code === 'ER_DUP_ENTRY') {
-        throw new ConflictException('Email hoặc số căn cước đã được sử dụng.')
-      }
-      throw error
-    }
-    return { message: 'Đăng ký thành công.' }
+    return role
   }
 
-  forgotPassword({ email }: ForgotPasswordDto) {
-    this.mailer.ensureConfigured()
-    // Do not let account lookup or SMTP latency reveal whether the email is registered.
-    void this.sendResetLink(email).catch(() => {
-      this.logger.error('Không thể tạo hoặc gửi liên kết đặt lại mật khẩu.')
+  async forgotPassword({ email }: ForgotPasswordDto) {
+    const account = await this.accounts.findForLogin(email)
+    const active = account?.status === AccountStatus.Active &&
+      loginEmailKey(account.email) === loginEmailKey(email)
+    return this.otp.issue({
+      purpose: 'forgot-password',
+      email: active ? account.email : email,
+      accountId: active ? account.id : null,
+      passwordVersion: active ? hashToken(account.passwordHash) : null,
     })
-    return { message: 'Nếu email đã được đăng ký, bạn sẽ nhận được liên kết đặt lại mật khẩu.' }
   }
 
-  private async sendResetLink(email: string) {
-    const token = randomBytes(32).toString('hex')
-    const tokenHash = hashResetToken(token)
-    // Avoid MySQL gap locks when different accounts replace links at the same time.
-    // The account row lock still serializes requests for the same address.
-    const recipient = await this.resets.manager.transaction('READ COMMITTED', async manager => {
-      const account = await manager.getRepository(Account).findOne({
-        where: { email, status: AccountStatus.Active },
-        select: { id: true, email: true },
-        lock: { mode: 'pessimistic_write' },
-      })
-      if (!account || loginEmailKey(account.email) !== loginEmailKey(email)) return
+  resendOtp(input: ResendOtpDto) {
+    return this.otp.issue(input)
+  }
 
+  async verifyOtp(input: VerifyOtpDto) {
+    const result = await this.otp.verify(input, async (otp, manager) => {
+      if (otp.purpose === 'register') return this.completeRegistration(otp, manager)
+
+      if (!otp.accountId || !otp.passwordVersion) throw new UnauthorizedException()
+      const account = await this.currentAccount(manager, otp.accountId, otp.email, otp.passwordVersion)
+      if (otp.purpose === 'login') {
+        if (getActiveRole(account) !== 'THUC_TAP_SINH') throw new UnauthorizedException()
+        return this.createSession(manager, account, otp.rememberMe)
+      }
+
+      const token = randomBytes(32).toString('hex')
       const resets = manager.getRepository(PasswordReset)
       await resets.delete({ accountId: account.id, usedAt: IsNull() })
       const createdAt = new Date()
       await resets.insert({
         accountId: account.id,
-        tokenHash,
+        tokenHash: hashToken(token),
         createdAt,
         expiresAt: new Date(createdAt.getTime() + RESET_MINUTES * 60_000),
       })
-      return account.email
+      return { token, expiresIn: RESET_MINUTES * 60 }
     })
-    if (!recipient) return
+    // Return the conflict after committing consumption of the verified OTP.
+    if (result === null) throw new ConflictException(REGISTRATION_CONFLICT)
+    if ('fullName' in result) {
+      this.mail.notify(result.email, 'register-success', result.fullName)
+      return { message: 'Đăng ký thành công.' }
+    }
+    return result
+  }
 
+  private async completeRegistration(otp: Otp, manager: EntityManager) {
+    const role = await this.internRole(manager)
+    const profile = otp.registration
+    if (!profile) throw new BadRequestException('Thiếu thông tin đăng ký.')
     try {
-      await this.mailer.send(recipient, token, RESET_MINUTES)
+      await this.accounts.saveAccount(
+        { ...profile, email: otp.email, roleId: role.id },
+        manager.getRepository(Account),
+      )
     } catch (error) {
-      await this.resets.delete({ tokenHash, usedAt: IsNull() })
+      if (getMySqlErrorCode(error) === 'ER_DUP_ENTRY') {
+        // Another account could have been created while the user entered the code.
+        return null
+      }
       throw error
     }
+    return { email: otp.email, fullName: profile.fullName }
   }
 
   async resetPassword({ token, newPassword }: ResetPasswordDto) {
     const reset = await this.resets.findOne({
-      where: { tokenHash: hashResetToken(token), usedAt: IsNull(), expiresAt: MoreThan(new Date()) },
-      select: { id: true, accountId: true, account: { id: true, passwordHash: true, status: true } },
+      where: { tokenHash: hashToken(token), usedAt: IsNull(), expiresAt: MoreThan(new Date()) },
+      select: {
+        id: true,
+        accountId: true,
+        account: { id: true, email: true, fullName: true, passwordHash: true, status: true },
+      },
       relations: { account: true },
     })
     if (reset?.account?.status !== AccountStatus.Active) throw new BadRequestException(INVALID_RESET)
     if (await verifyPassword(newPassword, reset.account.passwordHash)) {
-      throw new BadRequestException('Mật khẩu mới phải khác mật khẩu hiện tại.')
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'PASSWORD_UNCHANGED',
+        message: 'Mật khẩu mới phải khác mật khẩu hiện tại.',
+      })
     }
 
     const passwordHash = await hashPassword(newPassword)
-    await this.resets.manager.transaction(async manager => {
+    await this.resets.manager.transaction('READ COMMITTED', async manager => {
       const { accountId } = reset
+      // Lock OTP rows before the account, in the same order as verification.
+      await manager.getRepository(Otp).delete({ accountId })
       const changed = await manager.getRepository(Account).update(
         { id: accountId, status: AccountStatus.Active, passwordHash: reset.account.passwordHash },
         { passwordHash },
@@ -146,6 +191,7 @@ export class AuthService {
         { revokedAt: now },
       )
     })
+    this.mail.notify(reset.account.email, 'reset-success', reset.account.fullName)
     return { message: 'Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại.' }
   }
 
@@ -160,26 +206,45 @@ export class AuthService {
       throw new UnauthorizedException('Email hoặc mật khẩu không chính xác.')
     }
 
+    const passwordVersion = hashToken(passwordHash)
+    if (getActiveRole(account) === 'THUC_TAP_SINH') {
+      return this.otp.issue({
+        purpose: 'login', email: account.email, accountId: account.id, passwordVersion, rememberMe,
+      })
+    }
+
+    return this.sessions.manager.transaction(async manager => {
+      const current = await this.currentAccount(manager, account.id, account.email, passwordVersion)
+      // A role change during bcrypt must not bypass mandatory OTP.
+      if (getActiveRole(current) === 'THUC_TAP_SINH') throw new UnauthorizedException()
+      return this.createSession(manager, current, rememberMe)
+    })
+  }
+
+  private async currentAccount(manager: EntityManager, id: number, email: string, version: string) {
+    const account = await manager.getRepository(Account).findOne({
+      where: { id },
+      select: { id: true, email: true, passwordHash: true, status: true, role: { name: true } },
+      relations: { role: true },
+      lock: { mode: 'pessimistic_write' },
+    })
+    if (account?.status !== AccountStatus.Active || account.email !== email ||
+        hashToken(account.passwordHash) !== version) {
+      throw new UnauthorizedException('Email hoặc mật khẩu không chính xác.')
+    }
+    return account
+  }
+
+  private async createSession(manager: EntityManager, account: Account, rememberMe = false) {
     const sid = randomUUID()
     const refreshTokenId = randomUUID()
     const refreshExp = Math.floor(Date.now() / 1000) + this.config.refresh.expiresIn
     const result = await this.issueTokens(account, sid, refreshTokenId, refreshExp, rememberMe)
-    await this.sessions.manager.transaction(async manager => {
-      // A password reset may have finished while login was verifying the old password.
-      const current = await manager.getRepository(Account).findOne({
-        where: { id: account.id },
-        select: { id: true, passwordHash: true },
-        lock: { mode: 'pessimistic_read' },
-      })
-      if (current?.passwordHash !== passwordHash) {
-        throw new UnauthorizedException('Email hoặc mật khẩu không chính xác.')
-      }
-      await manager.getRepository(LoginSession).insert({
-        id: sid,
-        accountId: account.id,
-        refreshTokenId,
-        expiresAt: new Date(refreshExp * 1000),
-      })
+    await manager.getRepository(LoginSession).insert({
+      id: sid,
+      accountId: account.id,
+      refreshTokenId,
+      expiresAt: new Date(refreshExp * 1000),
     })
     return result
   }
