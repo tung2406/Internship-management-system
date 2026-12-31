@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -23,16 +24,24 @@ import {
 } from './data/mock-programs'
 
 export function HrProgramsPage() {
+  const { create: shouldOpenCreate } = useSearch({ from: '/hr/programs' })
+  const navigate = useNavigate({ from: '/hr/programs' })
   const [programs, setPrograms] =
     useState<InternshipProgramItem[]>(INITIAL_PROGRAMS)
   const [applicants, setApplicants] =
     useState<ProgramApplicant[]>(INITIAL_APPLICANTS)
-  const [dialogOpen, setDialogOpen] = useState(false)
+  const [dialogOpen, setDialogOpen] = useState(Boolean(shouldOpenCreate))
   const [editing, setEditing] = useState<InternshipProgramItem | null>(null)
   const [deleting, setDeleting] = useState<InternshipProgramItem | null>(null)
   const [selectedProgramId, setSelectedProgramId] = useState<number | null>(
     null
   )
+
+  useEffect(() => {
+    if (shouldOpenCreate) {
+      void navigate({ search: {}, replace: true })
+    }
+  }, [shouldOpenCreate, navigate])
 
   const existingCodes = useMemo(
     () => programs.map(p => p.code.toUpperCase()),
