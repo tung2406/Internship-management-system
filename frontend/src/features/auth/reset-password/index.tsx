@@ -10,7 +10,13 @@ import { AuthLayout } from '../auth-layout'
 import { authFields } from '../validation'
 import { UserAuthForm } from './components/user-auth-form'
 
-export function ResetPassword({ token }: { token: string }) {
+export function ResetPassword({
+  token,
+  redirectTo,
+}: {
+  token: string
+  redirectTo?: string
+}) {
   return (
     <AuthLayout>
       <Card className='w-full shadow-none'>
@@ -21,7 +27,7 @@ export function ResetPassword({ token }: { token: string }) {
         </CardHeader>
         <CardContent>
           {authFields.resetToken.safeParse(token).success ? (
-            <UserAuthForm token={token} />
+            <UserAuthForm token={token} redirectTo={redirectTo} />
           ) : (
             <p role='alert' className='text-center text-sm text-destructive'>
               Liên kết đặt lại mật khẩu không hợp lệ.
@@ -31,6 +37,7 @@ export function ResetPassword({ token }: { token: string }) {
         <CardFooter className='justify-center'>
           <Link
             to='/forgot-password'
+            search={{ redirect: redirectTo }}
             className='text-sm underline underline-offset-4'
           >
             Yêu cầu mã OTP mới

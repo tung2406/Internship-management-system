@@ -49,14 +49,7 @@ export function MentorDashboard() {
       </div>
 
       {/* Profile Summary Banner */}
-      <ProfileBanner
-        fullName='Trần Quang Huy'
-        initials='QH'
-        roleLabel='Mentor'
-        email='huy.tran@edunera.vn'
-        department='Kỹ thuật (Engineering)'
-        meta='Đang hướng dẫn 8 thực tập sinh'
-      />
+      <ProfileBanner />
 
       {/* Final Evaluation Reminder Card (US19 -> HR US20) */}
       <Card

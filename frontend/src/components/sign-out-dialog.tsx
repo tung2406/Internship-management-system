@@ -7,9 +7,14 @@ import { logoutApi } from '@/lib/api-client'
 interface SignOutDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  redirectTo?: '/' | '/forgot-password'
 }
 
-export function SignOutDialog({ open, onOpenChange }: SignOutDialogProps) {
+export function SignOutDialog({
+  open,
+  onOpenChange,
+  redirectTo = '/',
+}: SignOutDialogProps) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { mutate, isPending } = useMutation({
@@ -21,7 +26,7 @@ export function SignOutDialog({ open, onOpenChange }: SignOutDialogProps) {
       ),
     onSettled: () => {
       queryClient.clear()
-      navigate({ to: '/', replace: true })
+      navigate({ to: redirectTo, replace: true })
     },
   })
 

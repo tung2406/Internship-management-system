@@ -1,9 +1,12 @@
 import { AxiosError } from 'axios'
+import { z } from 'zod'
+import { authFields } from '@/features/auth/validation'
 import { apiClient } from '@/lib/api-client'
 import { getServerErrorMessage } from '@/lib/handle-server-error'
 
-export type ManagedAccountRole = 'HR' | 'MENTOR' | 'THUC_TAP_SINH'
-export type ManagedAccountStatus = 'HOAT_DONG' | 'BI_KHOA'
+export const creatableRoles = ['HR', 'MENTOR', 'THUC_TAP_SINH'] as const
+export type ManagedAccountRole = (typeof creatableRoles)[number]
+export type ManagedAccountStatus = 'HOAT_DONG' | 'KHOA'
 export type AccountSortBy =
   | 'fullName'
   | 'email'
@@ -56,12 +59,29 @@ export const MANAGED_ROLE_TEXT_CLASS: Record<ManagedAccountRole, string> = {
 
 export const MANAGED_STATUS_LABELS: Record<ManagedAccountStatus, string> = {
   HOAT_DONG: 'Đang hoạt động',
-  BI_KHOA: 'Đã khóa',
+  KHOA: 'Đã khóa',
 }
 
 export const MANAGED_STATUS_TEXT_CLASS: Record<ManagedAccountStatus, string> = {
   HOAT_DONG: 'font-medium text-teal-700 dark:text-teal-400',
-  BI_KHOA: 'font-medium text-destructive',
+  KHOA: 'font-medium text-destructive',
+}
+
+export const createAccountSchema = z.object({
+  fullName: authFields.fullName,
+  email: authFields.email,
+  password: authFields.newPassword,
+  role: z.enum(creatableRoles, 'Vui lòng chọn vai trò.'),
+  identityNumber: authFields.identityNumber.optional(),
+  phoneNumber: authFields.phoneNumber.optional(),
+  dateOfBirth: authFields.dateOfBirth.optional(),
+  gender: authFields.gender.optional(),
+})
+
+export type CreateAccountInput = z.infer<typeof createAccountSchema>
+
+export async function createAccount(input: CreateAccountInput) {
+  return (await apiClient.post<{ message: string }>('/accounts', input)).data
 }
 
 export async function listAccounts(

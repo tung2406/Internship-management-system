@@ -195,6 +195,78 @@ test('Registration requires every field and checks confirmation before step two'
   assert.ok(mismatch.error?.issues.some(i => i.path[0] === 'confirmPassword'))
 })
 
+test('Registration, admin creation, reset and the password checklist follow the shared rules', async () => {
+  const { signUpSchema } = await vite.ssrLoadModule('/src/features/auth/sign-up/data/schema.ts')
+  const { resetPasswordSchema } = await vite.ssrLoadModule('/src/features/auth/reset-password/data/schema.ts')
+  const { createAccountSchema } = await vite.ssrLoadModule('/src/features/admin-accounts/api.ts')
+  const { PASSWORD_REQUIREMENTS } = await vite.ssrLoadModule('/src/features/auth/password-requirements.ts')
+  const email = 'test@example.test'
+  const fullName = 'Nguyễn Văn An'
+  for (const [password, valid] of [
+    ['a'.repeat(14), false],
+    ['a'.repeat(15), true],
+    [' '.repeat(15), false],
+    ['á'.repeat(36), true],
+    ['á'.repeat(37), false],
+    ['  test password  ', true],
+  ]) {
+    const registration = signUpSchema.safeParse({
+      email, password, confirmPassword: password, hoTen: fullName,
+      soDienThoai: '0901234567', ngaySinh: '2004-02-29', gioiTinh: 'NU', soCanCuoc: '012345678901',
+    })
+    assert.equal(registration.success, valid)
+    const reset = resetPasswordSchema.safeParse({ newPassword: password, confirmPassword: password })
+    assert.equal(reset.success, valid)
+    const created = createAccountSchema.safeParse({ email, password, fullName, role: 'HR' })
+    assert.equal(created.success, valid)
+    assert.equal(PASSWORD_REQUIREMENTS.every(rule => rule.test(password)), valid)
+    if (valid) assert.equal(created.data.password, password)
+  }
+})
+
+test('Admin account form only accepts supported roles and validates optional personal information', async () => {
+  const { createAccountSchema } = await vite.ssrLoadModule('/src/features/admin-accounts/api.ts')
+  const input = { email: 'hr@example.test', fullName: 'Test User', password: 'test password long' }
+  for (const role of ['HR', 'MENTOR', 'THUC_TAP_SINH']) {
+    assert.deepEqual(createAccountSchema.parse({ ...input, role }), { ...input, role })
+  }
+  for (const invalid of [
+    { role: 'QUAN_TRI' }, { role: undefined }, { gender: 'other' },
+    { dateOfBirth: '2001-02-29' }, { identityNumber: '123' }, { phoneNumber: '123' },
+  ]) {
+    assert.equal(createAccountSchema.safeParse({ ...input, role: 'HR', ...invalid }).success, false)
+  }
+})
+
+test('The locked account filter uses the server status and preserves pagination', async () => {
+  const { listAccounts, MANAGED_STATUS_LABELS } = await vite.ssrLoadModule('/src/features/admin-accounts/api.ts')
+  const [locked] = Object.keys(MANAGED_STATUS_LABELS).filter(key => MANAGED_STATUS_LABELS[key] === 'Đã khóa')
+  assert.equal(locked, 'KHOA')
+  respond = async config => {
+    const url = new URL(config.url, 'https://example.test')
+    assert.equal(url.pathname, '/accounts')
+    assert.deepEqual(url.searchParams.getAll('statuses'), ['KHOA'])
+    assert.equal(url.searchParams.get('page'), '2')
+    assert.equal(url.searchParams.get('pageSize'), '10')
+    return { data: { items: [], total: 0, page: 2, pageSize: 10 } }
+  }
+  await listAccounts({ statuses: [locked], page: 2, pageSize: 10 })
+})
+
+test('HR program options include departments beyond the first 100', async () => {
+  const { listDepartmentOptions } = await vite.ssrLoadModule('/src/features/departments/api.ts')
+  const items = Array.from({ length: 101 }, (_, i) => ({ id: i + 1 }))
+  const pages = []
+  respond = async config => {
+    assert.equal(config.url, '/departments')
+    const { page, pageSize } = config.params
+    pages.push(page)
+    return { data: { items: items.slice((page - 1) * pageSize, page * pageSize), total: items.length, page, pageSize } }
+  }
+  assert.deepEqual(await listDepartmentOptions(), items)
+  assert.deepEqual(pages, [1, 2])
+})
+
 test('Registration and password reset reject whitespace-only passwords', async () => {
   const { signUpSchema } = await vite.ssrLoadModule(
     '/src/features/auth/sign-up/data/schema.ts'

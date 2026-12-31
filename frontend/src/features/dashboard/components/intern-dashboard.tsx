@@ -212,14 +212,7 @@ export function InternDashboard() {
       )}
 
       {/* Profile Summary Banner */}
-      <ProfileBanner
-        fullName='Đỗ Hải Yến'
-        initials='HY'
-        roleLabel='Thực tập sinh (Intern)'
-        email='yen.do@edunera.vn'
-        department='Frontend • Kỹ thuật (Engineering)'
-        meta='Tuần 4 / 12 • Mentor: Trần Quang Huy'
-      />
+      <ProfileBanner />
 
       {/* Quick Attendance (US21, US24) + Benefits (US26, US27) + Upcoming Events (US14, US35, US36) */}
       <div className='grid gap-6 lg:grid-cols-3'>

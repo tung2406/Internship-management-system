@@ -151,6 +151,8 @@ export function ProgramFormDialog({
 
       if (!Number.isInteger(capacityNum) || capacityNum < 1) {
         nextErrors.studentCapacity = 'Chỉ tiêu phải là số nguyên >= 1.'
+      } else if (capacityNum > 4294967295) {
+        nextErrors.studentCapacity = 'Chỉ tiêu không được vượt quá 4294967295.'
       } else if (program && capacityNum < program.enrolledCount) {
         nextErrors.studentCapacity = `Chỉ tiêu không được nhỏ hơn số TTS đã duyệt (${program.enrolledCount}).`
       }
@@ -274,7 +276,7 @@ export function ProgramFormDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className='sm:max-w-lg'>
+      <DialogContent className='max-h-[90dvh] overflow-y-auto sm:max-w-lg'>
         <DialogHeader>
           <DialogTitle>
             {isEditing ? 'Chỉnh sửa chương trình' : 'Tạo chương trình mới'}

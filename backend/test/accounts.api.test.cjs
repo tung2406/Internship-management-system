@@ -1,4 +1,4 @@
-// Kiểm thử HTTP POST /api/accounts: xác thực, phân quyền và validation.
+// Kiểm thử HTTP /api/accounts: xác thực, phân quyền và validation.
 const assert = require('node:assert/strict')
 const { afterEach, beforeEach, test } = require('node:test')
 const { Module, UnauthorizedException } = require('@nestjs/common')
@@ -11,6 +11,9 @@ const { ApiValidationPipe } = require('../dist/shared/api-validation.pipe.js')
 const validPassword = 'test-password-for-role'
 const created = []
 const accounts = {
+  async list() {
+    return { items: [{ id: 2, role: 'HR' }], total: 1, page: 1, pageSize: 10 }
+  },
   async createForRole(input, role) {
     created.push({ input, role })
     return { message: 'Tạo tài khoản thành công.' }
@@ -63,6 +66,18 @@ function createAccount(token, body) {
     body: JSON.stringify(body),
   })
 }
+
+test('GET /api/accounts only returns account data to admins and disables caching', async () => {
+  const list = token => fetch(`${baseUrl}/api/accounts`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  })
+  assert.equal((await list()).status, 401)
+  assert.equal((await list('hr')).status, 403)
+  const response = await list('admin')
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('cache-control'), 'no-store')
+  assert.deepEqual(await response.json(), await accounts.list())
+})
 
 test('POST /api/accounts allows an authenticated admin to create each supported role', async () => {
   for (const role of ['THUC_TAP_SINH', 'HR', 'MENTOR']) {

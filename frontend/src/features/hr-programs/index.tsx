@@ -14,7 +14,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
   departmentQueryKey,
-  listDepartments,
+  listDepartmentOptions,
 } from '@/features/departments/api'
 import {
   PROGRAM_STATUS_LABELS,
@@ -98,7 +98,7 @@ export function HrProgramsPage() {
 
   const departmentsQuery = useQuery({
     queryKey: [...departmentQueryKey, 'options'],
-    queryFn: () => listDepartments('', 1, 100),
+    queryFn: listDepartmentOptions,
     staleTime: 60_000,
   })
 
@@ -165,8 +165,8 @@ export function HrProgramsPage() {
   )
   const total = programsQuery.data?.total ?? 0
   const departments = useMemo(
-    () => departmentsQuery.data?.items ?? [],
-    [departmentsQuery.data?.items]
+    () => departmentsQuery.data ?? [],
+    [departmentsQuery.data]
   )
 
   const selectedProgram = useMemo(
@@ -231,8 +231,8 @@ export function HrProgramsPage() {
     setApplicants(prev =>
       prev.map(a => (a.id === applicant.id ? { ...a, status: nextStatus } : a))
     )
-    toast.success(
-      `${applicant.fullName}: ${APPLICANT_STATUS_LABELS[nextStatus]}.`
+    toast.info(
+      `Dữ liệu mẫu · ${applicant.fullName} · ${APPLICANT_STATUS_LABELS[nextStatus]}. Thay đổi chỉ hiển thị trên trang này.`
     )
   }
 
@@ -295,6 +295,23 @@ export function HrProgramsPage() {
             Tạo chương trình
           </Button>
         </div>
+
+        {departmentsQuery.isError && (
+          <Alert variant='destructive'>
+            <AlertTitle>Không thể tải danh sách phòng ban</AlertTitle>
+            <AlertDescription>
+              {programError(departmentsQuery.error)}
+              <Button
+                variant='outline'
+                size='sm'
+                loading={departmentsQuery.isFetching}
+                onClick={() => void departmentsQuery.refetch()}
+              >
+                Thử lại
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
 
         {programsQuery.isError && (
           <Alert variant='destructive'>

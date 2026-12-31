@@ -34,6 +34,7 @@ export function ForgotPassword({ redirectTo }: ForgotPasswordProps) {
             Nhớ lại mật khẩu?{' '}
             <Link
               to='/sign-in'
+              search={{ redirect: redirectTo }}
               className='rounded-xs font-medium text-foreground underline underline-offset-4 transition-colors hover:text-primary focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none'
             >
               Đăng nhập

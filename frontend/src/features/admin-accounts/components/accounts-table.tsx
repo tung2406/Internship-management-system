@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { getProfileInitials } from '@/features/profile/api'
 import {
   DataTableColumnHeader,
   DataTablePagination,
@@ -49,30 +50,24 @@ import {
   MANAGED_ROLE_TEXT_CLASS,
   MANAGED_STATUS_LABELS,
   MANAGED_STATUS_TEXT_CLASS,
+  creatableRoles,
   type AccountListItem,
   type ManagedAccountRole,
   type ManagedAccountStatus,
 } from '../api'
 
-function getInitials(fullName: string): string {
-  const parts = fullName.trim().split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return '?'
-  if (parts.length === 1) return parts[0][0]?.toUpperCase() ?? '?'
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
-}
-
 function formatDateVN(value: string): string {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
   return new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
   }).format(date)
 }
 
-const ALL_ROLES: ManagedAccountRole[] = ['HR', 'MENTOR', 'THUC_TAP_SINH']
-const ALL_STATUSES: ManagedAccountStatus[] = ['HOAT_DONG', 'BI_KHOA']
+const ALL_STATUSES: ManagedAccountStatus[] = ['HOAT_DONG', 'KHOA']
 
 type AccountsTableProps = {
   accounts: AccountListItem[]
@@ -132,7 +127,7 @@ export function AccountsTable({
             <div className='flex items-center gap-3'>
               <Avatar className='size-8 border'>
                 <AvatarFallback className='bg-brand/10 text-xs font-semibold text-brand-strong'>
-                  {getInitials(account.fullName)}
+                  {getProfileInitials(account.fullName)}
                 </AvatarFallback>
               </Avatar>
               <span className='truncate font-medium text-foreground'>
@@ -228,9 +223,13 @@ export function AccountsTable({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align='end' className='w-48'>
                   <DropdownMenuItem
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(account.email)
-                      toast.success(`Đã sao chép ${account.email}`)
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(account.email)
+                        toast.success('Đã sao chép email.')
+                      } catch {
+                        toast.error('Không thể sao chép email.')
+                      }
                     }}
                   >
                     <Copy className='size-4' />
@@ -311,7 +310,7 @@ export function AccountsTable({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value='ALL'>Tất cả vai trò</SelectItem>
-              {ALL_ROLES.map(role => (
+              {creatableRoles.map(role => (
                 <SelectItem key={role} value={role}>
                   {MANAGED_ROLE_LABELS[role]}
                   {roleCounts ? ` (${roleCounts[role] ?? 0})` : ''}
