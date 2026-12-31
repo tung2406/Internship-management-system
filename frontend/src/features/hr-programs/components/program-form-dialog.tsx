@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { AlertCircle } from 'lucide-react'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -18,67 +20,84 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import type { Department } from '@/features/departments/api'
 import {
-  DEPARTMENT_OPTIONS,
   PROGRAM_STATUS_LABELS,
-  type InternshipProgramItem,
-  type ProgramStatus,
-} from '../data/mock-programs'
+  extractProgramFieldErrors,
+  programError,
+  type CreateInternshipProgramInput,
+  type CreateProgramStatus,
+} from '../api'
 
 type ProgramFormDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
-  program: InternshipProgramItem | null
-  existingCodes: string[]
-  onSave: (data: Omit<InternshipProgramItem, 'id' | 'enrolledCount'>, editingId: number | null) => void
+  departments: Department[]
+  loadingDepartments: boolean
+  onSubmit: (input: CreateInternshipProgramInput) => Promise<void>
 }
 
 type FormErrors = {
   code?: string
   name?: string
+  departmentId?: string
   studentCapacity?: string
+  startDate?: string
   endDate?: string
+  form?: string
+}
+
+const CREATE_STATUS_OPTIONS: CreateProgramStatus[] = ['NHAP', 'TIEP_NHAN']
+
+function getVietnamToday(): string {
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  })
+  const parts = formatter.formatToParts(new Date())
+  const read = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find(part => part.type === type)?.value ?? ''
+  return `${read('year')}-${read('month')}-${read('day')}`
 }
 
 export function ProgramFormDialog({
   open,
   onOpenChange,
-  program,
-  existingCodes,
-  onSave,
+  departments,
+  loadingDepartments,
+  onSubmit,
 }: ProgramFormDialogProps) {
-  const isEditing = Boolean(program)
-  const [code, setCode] = useState(program?.code ?? '')
-  const [name, setName] = useState(program?.name ?? '')
+  const [code, setCode] = useState('')
+  const [name, setName] = useState('')
   const [departmentId, setDepartmentId] = useState<string>(
-    String(program?.departmentId ?? DEPARTMENT_OPTIONS[0].id)
+    departments[0] ? String(departments[0].id) : ''
   )
-  const [studentCapacity, setStudentCapacity] = useState<string>(
-    String(program?.studentCapacity ?? 10)
-  )
-  const [status, setStatus] = useState<ProgramStatus>(program?.status ?? 'NHAP')
-  const [startDate, setStartDate] = useState(program?.startDate ?? '')
-  const [endDate, setEndDate] = useState(program?.endDate ?? '')
-  const [description, setDescription] = useState(program?.description ?? '')
+  const [studentCapacity, setStudentCapacity] = useState<string>('10')
+  const [status, setStatus] = useState<CreateProgramStatus>('NHAP')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
+  const [description, setDescription] = useState('')
   const [errors, setErrors] = useState<FormErrors>({})
   const [submitting, setSubmitting] = useState(false)
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const effectiveDepartmentId =
+    departmentId || (departments[0] ? String(departments[0].id) : '')
+
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
     const trimmedCode = code.trim().toUpperCase()
     const trimmedName = name.trim()
+    const depId = Number(effectiveDepartmentId)
     const capacityNum = Number(studentCapacity)
+    const today = getVietnamToday()
     const nextErrors: FormErrors = {}
 
     if (!trimmedCode) {
       nextErrors.code = 'Mã chương trình không được để trống.'
     } else if (trimmedCode.length > 20) {
       nextErrors.code = 'Mã chương trình tối đa 20 ký tự.'
-    } else if (
-      (!isEditing || trimmedCode !== program?.code.toUpperCase()) &&
-      existingCodes.includes(trimmedCode)
-    ) {
-      nextErrors.code = 'Mã chương trình đã tồn tại.'
     }
 
     if (!trimmedName) {
@@ -87,12 +106,24 @@ export function ProgramFormDialog({
       nextErrors.name = 'Tên chương trình tối đa 200 ký tự.'
     }
 
+    if (!Number.isInteger(depId) || depId < 1) {
+      nextErrors.departmentId = 'Vui lòng chọn phòng ban.'
+    }
+
     if (!Number.isInteger(capacityNum) || capacityNum < 1) {
       nextErrors.studentCapacity = 'Chỉ tiêu phải là số nguyên >= 1.'
     }
 
-    if (startDate && endDate && endDate < startDate) {
-      nextErrors.endDate = 'Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.'
+    if (!startDate) {
+      nextErrors.startDate = 'Vui lòng chọn ngày bắt đầu.'
+    } else if (startDate < today) {
+      nextErrors.startDate = 'Ngày bắt đầu phải từ hôm nay trở đi.'
+    }
+
+    if (!endDate) {
+      nextErrors.endDate = 'Vui lòng chọn ngày kết thúc.'
+    } else if (startDate && endDate <= startDate) {
+      nextErrors.endDate = 'Ngày kết thúc phải sau ngày bắt đầu.'
     }
 
     if (Object.keys(nextErrors).length > 0) {
@@ -100,47 +131,57 @@ export function ProgramFormDialog({
       return
     }
 
-    const dep =
-      DEPARTMENT_OPTIONS.find(d => d.id === Number(departmentId)) ??
-      DEPARTMENT_OPTIONS[0]
-
     setErrors({})
     setSubmitting(true)
-
-    // shortcut: cập nhật local state; nối POST /internship-programs khi backend bổ sung GET/PATCH/DELETE
-    window.setTimeout(() => {
-      onSave(
-        {
-          code: trimmedCode,
-          name: trimmedName,
-          departmentId: dep.id,
-          departmentName: dep.name,
-          studentCapacity: capacityNum,
-          description: description.trim() || null,
-          status,
-          startDate: startDate || null,
-          endDate: endDate || null,
-        },
-        program?.id ?? null
-      )
-      setSubmitting(false)
+    try {
+      await onSubmit({
+        code: trimmedCode,
+        name: trimmedName,
+        departmentId: depId,
+        studentCapacity: capacityNum,
+        status,
+        startDate,
+        endDate,
+        description: description.trim() || null,
+      })
       onOpenChange(false)
-    }, 300)
+    } catch (error) {
+      const fieldErrors = extractProgramFieldErrors(error)
+      setErrors({
+        code: fieldErrors.code,
+        name: fieldErrors.name,
+        departmentId: fieldErrors.departmentId,
+        studentCapacity: fieldErrors.studentCapacity,
+        startDate: fieldErrors.startDate,
+        endDate: fieldErrors.endDate,
+        form:
+          Object.keys(fieldErrors).length === 0
+            ? programError(error)
+            : undefined,
+      })
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className='sm:max-w-lg'>
         <DialogHeader>
-          <DialogTitle>
-            {isEditing ? 'Chỉnh sửa chương trình' : 'Tạo chương trình mới'}
-          </DialogTitle>
+          <DialogTitle>Tạo chương trình mới</DialogTitle>
           <DialogDescription>
             Thiết lập thông tin, phòng ban, chỉ tiêu và thời gian thực tập.
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className='space-y-4'>
+        <form onSubmit={e => void handleSubmit(e)} className='space-y-4'>
+          {errors.form && (
+            <Alert variant='destructive'>
+              <AlertCircle className='size-4' />
+              <AlertDescription>{errors.form}</AlertDescription>
+            </Alert>
+          )}
+
           <div className='grid gap-4 sm:grid-cols-2'>
             <div className='space-y-2'>
               <Label htmlFor='program-code'>
@@ -210,38 +251,61 @@ export function ProgramFormDialog({
 
           <div className='grid gap-4 sm:grid-cols-2'>
             <div className='space-y-2'>
-              <Label htmlFor='program-department'>Phòng ban</Label>
-              <Select value={departmentId} onValueChange={setDepartmentId}>
-                <SelectTrigger id='program-department' className='w-full'>
-                  <SelectValue />
+              <Label htmlFor='program-department'>
+                Phòng ban <span className='text-destructive'>*</span>
+              </Label>
+              <Select
+                value={effectiveDepartmentId}
+                disabled={loadingDepartments || departments.length === 0}
+                onValueChange={val => {
+                  setDepartmentId(val)
+                  if (errors.departmentId)
+                    setErrors(prev => ({ ...prev, departmentId: undefined }))
+                }}
+              >
+                <SelectTrigger
+                  id='program-department'
+                  className='w-full'
+                  aria-invalid={Boolean(errors.departmentId)}
+                >
+                  <SelectValue
+                    placeholder={
+                      loadingDepartments
+                        ? 'Đang tải phòng ban...'
+                        : 'Chưa có phòng ban'
+                    }
+                  />
                 </SelectTrigger>
                 <SelectContent>
-                  {DEPARTMENT_OPTIONS.map(dep => (
+                  {departments.map(dep => (
                     <SelectItem key={dep.id} value={String(dep.id)}>
                       {dep.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              {errors.departmentId && (
+                <p className='text-xs text-destructive'>
+                  {errors.departmentId}
+                </p>
+              )}
             </div>
 
             <div className='space-y-2'>
               <Label htmlFor='program-status'>Trạng thái</Label>
               <Select
                 value={status}
-                onValueChange={val => setStatus(val as ProgramStatus)}
+                onValueChange={val => setStatus(val as CreateProgramStatus)}
               >
                 <SelectTrigger id='program-status' className='w-full'>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {(Object.keys(PROGRAM_STATUS_LABELS) as ProgramStatus[]).map(
-                    item => (
-                      <SelectItem key={item} value={item}>
-                        {PROGRAM_STATUS_LABELS[item]}
-                      </SelectItem>
-                    )
-                  )}
+                  {CREATE_STATUS_OPTIONS.map(item => (
+                    <SelectItem key={item} value={item}>
+                      {PROGRAM_STATUS_LABELS[item]}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -249,21 +313,33 @@ export function ProgramFormDialog({
 
           <div className='grid gap-4 sm:grid-cols-2'>
             <div className='space-y-2'>
-              <Label htmlFor='program-start-date'>Ngày bắt đầu</Label>
+              <Label htmlFor='program-start-date'>
+                Ngày bắt đầu <span className='text-destructive'>*</span>
+              </Label>
               <Input
                 id='program-start-date'
                 type='date'
                 value={startDate}
+                aria-invalid={Boolean(errors.startDate)}
                 onChange={e => {
                   setStartDate(e.target.value)
-                  if (errors.endDate)
-                    setErrors(prev => ({ ...prev, endDate: undefined }))
+                  if (errors.startDate || errors.endDate)
+                    setErrors(prev => ({
+                      ...prev,
+                      startDate: undefined,
+                      endDate: undefined,
+                    }))
                 }}
               />
+              {errors.startDate && (
+                <p className='text-xs text-destructive'>{errors.startDate}</p>
+              )}
             </div>
 
             <div className='space-y-2'>
-              <Label htmlFor='program-end-date'>Ngày kết thúc</Label>
+              <Label htmlFor='program-end-date'>
+                Ngày kết thúc <span className='text-destructive'>*</span>
+              </Label>
               <Input
                 id='program-end-date'
                 type='date'
@@ -305,10 +381,11 @@ export function ProgramFormDialog({
             <Button
               type='submit'
               loading={submitting}
-              loadingText='Đang lưu...'
+              loadingText='Đang tạo...'
+              disabled={loadingDepartments || departments.length === 0}
               className='bg-brand-strong text-brand-foreground hover:bg-brand-strong-hover'
             >
-              {isEditing ? 'Lưu thay đổi' : 'Tạo chương trình'}
+              Tạo chương trình
             </Button>
           </DialogFooter>
         </form>
