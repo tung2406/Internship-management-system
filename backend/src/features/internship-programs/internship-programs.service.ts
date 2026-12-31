@@ -1,9 +1,9 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common'
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { QueryFailedError, Repository } from 'typeorm'
 import { Department } from '../departments/entities/department.entity'
 import { CreateInternshipProgramDto } from './dto/create-internship-program.dto'
-import { InternshipProgram } from './entities/internship-program.entity'
+import { InternshipProgram, InternshipProgramStatus } from './entities/internship-program.entity'
 
 @Injectable()
 export class InternshipProgramsService {
@@ -11,6 +11,32 @@ export class InternshipProgramsService {
     @InjectRepository(InternshipProgram) private readonly programs: Repository<InternshipProgram>,
     @InjectRepository(Department) private readonly departments: Repository<Department>,
   ) {}
+
+  async remove(id: number) {
+    try {
+      await this.programs.manager.transaction('READ COMMITTED', async manager => {
+        const programs = manager.getRepository(InternshipProgram)
+        // Hold the row lock until deletion so status updates cannot race this check.
+        const program = await programs.findOne({
+          where: { id },
+          select: { id: true, status: true },
+          lock: { mode: 'pessimistic_write' },
+        })
+        if (!program) throw new NotFoundException('Chương trình không tồn tại.')
+        if (program.status !== InternshipProgramStatus.Draft &&
+            program.status !== InternshipProgramStatus.Receiving) {
+          throw new ConflictException('Chỉ được xóa chương trình ở trạng thái Nháp hoặc Tiếp nhận.')
+        }
+        const result = await programs.delete(id)
+        if (result.affected === 0) throw new NotFoundException('Chương trình không tồn tại.')
+      })
+    } catch (error) {
+      if (error instanceof QueryFailedError && error.driverError?.code === 'ER_ROW_IS_REFERENCED_2') {
+        throw new ConflictException('Không thể xóa chương trình còn nhóm hoặc hồ sơ liên kết.')
+      }
+      throw error
+    }
+  }
 
   async create(input: CreateInternshipProgramDto) {
     if (!(await this.departments.existsBy({ id: input.departmentId }))) {
