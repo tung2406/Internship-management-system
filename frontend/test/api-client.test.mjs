@@ -110,8 +110,8 @@ test('Registration requires every field and checks confirmation before step two'
   )
   const form = {
     email: 'intern@example.test',
-    password: '  test password  ',
-    confirmPassword: '  test password  ',
+    password: '  Test password 1!  ',
+    confirmPassword: '  Test password 1!  ',
     hoTen: 'Nguyễn Văn An',
     soDienThoai: '0901234567',
     ngaySinh: '2004-02-29',
