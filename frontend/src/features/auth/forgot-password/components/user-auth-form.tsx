@@ -14,7 +14,7 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import { forgotPasswordApi } from '@/lib/api-client'
+import { sendOtpApi } from '@/lib/api-client'
 import { getServerErrorMessage } from '@/lib/handle-server-error'
 import {
   forgotPasswordSchema,
@@ -35,45 +35,21 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
     },
   })
 
-  const { mutate, isPending, data, error } = useMutation({
-    mutationFn: forgotPasswordApi,
+  const { mutate, isPending, error } = useMutation({
+    mutationFn: (values: ForgotPasswordFormValues) =>
+      sendOtpApi({ email: values.email, purpose: 'forgot-password' }),
+    onSuccess: (_data, values) => {
+      navigate({
+        to: '/verify-otp',
+        search: {
+          email: values.email,
+          purpose: 'forgot-password',
+          redirect: redirectTo,
+        },
+        replace: true,
+      })
+    },
   })
-
-  if (data) {
-    return (
-      <div className='space-y-4 text-center'>
-        <div className='mx-auto flex size-12 items-center justify-center rounded-full bg-primary/10'>
-          <svg
-            className='size-6 text-primary'
-            fill='none'
-            stroke='currentColor'
-            viewBox='0 0 24 24'
-          >
-            <path
-              strokeLinecap='round'
-              strokeLinejoin='round'
-              strokeWidth={2}
-              d='M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z'
-            />
-          </svg>
-        </div>
-        <div className='space-y-2'>
-          <h3 className='text-lg font-semibold'>Kiểm tra email của bạn</h3>
-          <p className='text-sm text-muted-foreground'>{data.message}</p>
-        </div>
-        <Button
-          type='button'
-          variant='outline'
-          className='w-full'
-          onClick={() =>
-            navigate({ to: '/sign-in', search: { redirect: redirectTo } })
-          }
-        >
-          Quay lại đăng nhập
-        </Button>
-      </div>
-    )
-  }
 
   return (
     <Form {...form}>
@@ -90,7 +66,7 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
         )}
 
         <p className='text-center text-sm text-muted-foreground'>
-          Nhập email đã đăng ký để nhận liên kết đặt lại mật khẩu.
+          Nhập email đã đăng ký để nhận mã OTP đặt lại mật khẩu.
         </p>
 
         <FormField
@@ -115,7 +91,7 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
 
         <Button type='submit' className='mt-1 w-full' disabled={isPending}>
           {isPending && <Loader2 className='size-4 animate-spin' />}
-          {isPending ? 'Đang gửi...' : 'Gửi liên kết đặt lại'}
+          {isPending ? 'Đang gửi...' : 'Gửi mã OTP'}
         </Button>
       </form>
     </Form>

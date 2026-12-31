@@ -38,3 +38,6 @@ export function getSafeRedirectPath(
   }
   return trimmed
 }
+
+// Key lưu payload đăng ký chờ xác thực OTP (sessionStorage, chỉ sống trong tab).
+export const PENDING_REGISTRATION_KEY = 'auth.pendingRegistration'

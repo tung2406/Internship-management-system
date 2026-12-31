@@ -81,7 +81,8 @@ export async function verifyOtpApi(payload: {
   purpose: OtpPurpose
   code: string
 }) {
-  const res = await authClient.post<{ message: string }>(
+  // TODO(backend): token trả về dùng làm reset token cho purpose 'forgot-password'.
+  const res = await authClient.post<{ message: string; token?: string }>(
     '/auth/otp/verify',
     payload
   )

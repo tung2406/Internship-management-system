@@ -5,7 +5,6 @@ import { useNavigate } from '@tanstack/react-router'
 import { AxiosError } from 'axios'
 import { AlertCircle, ArrowLeft, ArrowRight, Check, X } from 'lucide-react'
 import { useForm } from 'react-hook-form'
-import { toast } from 'sonner'
 import { PasswordInput } from '@/components/password-input'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -19,10 +18,11 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import { registerApi } from '@/lib/api-client'
+import { sendOtpApi } from '@/lib/api-client'
 import { getServerErrorMessage } from '@/lib/handle-server-error'
 import { cn } from '@/lib/utils'
 import { NEW_PASSWORD_MIN, todayInVietnam } from '../../validation'
+import { PENDING_REGISTRATION_KEY } from '../../utils'
 import {
   PASSWORD_REQUIREMENTS,
   signUpSchema,
@@ -100,20 +100,17 @@ export function UserAuthForm({ redirectTo }: UserAuthFormProps) {
 
   const { mutate, isPending } = useMutation({
     mutationFn: (values: SignUpFormValues) =>
-      registerApi({
-        email: values.email,
-        password: values.password,
-        fullName: values.hoTen,
-        phoneNumber: values.soDienThoai,
-        dateOfBirth: values.ngaySinh,
-        gender: values.gioiTinh,
-        identityNumber: values.soCanCuoc,
-      }),
-    onSuccess: () => {
-      toast.success('Đăng ký thành công. Vui lòng đăng nhập.')
+      sendOtpApi({ email: values.email, purpose: 'register' }),
+    onSuccess: (_data, values) => {
+      // Lưu payload đăng ký để gọi registerApi sau khi OTP được xác thực.
+      sessionStorage.setItem(PENDING_REGISTRATION_KEY, JSON.stringify(values))
       navigate({
-        to: '/sign-in',
-        search: { redirect: redirectTo },
+        to: '/verify-otp',
+        search: {
+          email: values.email,
+          purpose: 'register',
+          redirect: redirectTo,
+        },
         replace: true,
       })
     },
