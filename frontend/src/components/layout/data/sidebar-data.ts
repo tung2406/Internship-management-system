@@ -1,186 +1,216 @@
 import {
-  Construction,
+  Activity,
+  Award,
+  BarChart3,
+  Building2,
+  CalendarDays,
+  CalendarRange,
+  CheckSquare,
+  Clock,
+  DatabaseBackup,
+  FileCheck2,
+  FileSignature,
+  FileText,
   LayoutDashboard,
-  Monitor,
-  Bug,
-  ListTodo,
-  FileX,
-  HelpCircle,
-  Lock,
-  Bell,
-  Package,
-  Palette,
-  ServerOff,
-  Settings,
-  Wrench,
-  UserCog,
-  UserX,
-  Users,
-  MessagesSquare,
+  PlugZap,
   ShieldCheck,
-  AudioWaveform,
-  Command,
-  GalleryVerticalEnd,
+  UserCheck,
+  Users,
+  Wallet,
+  type LucideIcon,
 } from 'lucide-react'
-import { type SidebarData } from '../types'
+import type { DashboardRole } from '@/lib/auth-session'
+import type { FileRoutesByTo } from '@/routeTree.gen'
 
-export const sidebarData: SidebarData = {
-  user: {
-    name: 'satnaing',
-    email: 'satnaingdev@gmail.com',
-    avatar: '/avatars/shadcn.jpg',
-  },
-  teams: [
+type SidebarNavItem = {
+  id: string
+  title: string
+  icon: LucideIcon
+  to: keyof FileRoutesByTo | null
+  badge?: number
+  group?: string
+}
+
+export const ROLE_NAV_ITEMS: Record<DashboardRole, SidebarNavItem[]> = {
+  intern: [
     {
-      name: 'Shadcn Admin',
-      logo: Command,
-      plan: 'Vite + ShadcnUI',
+      id: 'dashboard',
+      title: 'Dashboard',
+      to: '/dashboard',
+      icon: LayoutDashboard,
     },
     {
-      name: 'Acme Inc',
-      logo: GalleryVerticalEnd,
-      plan: 'Enterprise',
+      id: 'schedule',
+      title: 'Lịch thực tập',
+      to: '/intern/schedule',
+      icon: CalendarDays,
+    },
+    { id: 'tasks', title: 'Nhiệm vụ', to: '/intern/tasks', icon: CheckSquare },
+    {
+      id: 'reports',
+      title: 'Báo cáo tuần',
+      to: '/intern/reports',
+      icon: FileText,
     },
     {
-      name: 'Acme Corp.',
-      logo: AudioWaveform,
-      plan: 'Startup',
+      id: 'attendance',
+      title: 'Chấm công & Nghỉ phép',
+      to: '/intern/attendance',
+      icon: Clock,
+    },
+    {
+      id: 'benefits',
+      title: 'Quyền lợi & Hỗ trợ',
+      to: '/intern/benefits',
+      icon: Wallet,
+    },
+    {
+      id: 'contracts',
+      title: 'Hồ sơ & Hợp đồng',
+      to: '/intern/contracts',
+      icon: FileSignature,
     },
   ],
-  navGroups: [
+  mentor: [
     {
-      title: 'General',
-      items: [
-        {
-          title: 'Dashboard',
-          url: '/',
-          icon: LayoutDashboard,
-        },
-        {
-          title: 'Tasks',
-          url: '/tasks',
-          icon: ListTodo,
-        },
-        {
-          title: 'Apps',
-          url: '/apps',
-          icon: Package,
-        },
-        {
-          title: 'Chats',
-          url: '/chats',
-          badge: '3',
-          icon: MessagesSquare,
-        },
-        {
-          title: 'Users',
-          url: '/users',
-          icon: Users,
-        },
-      ],
+      id: 'dashboard',
+      title: 'Dashboard',
+      to: '/dashboard',
+      icon: LayoutDashboard,
+    },
+    { id: 'interns', title: 'Thực tập sinh', to: null, icon: Users },
+    { id: 'tasks', title: 'Nhiệm vụ', to: null, icon: CheckSquare },
+    { id: 'reports', title: 'Báo cáo tuần', to: null, icon: FileText },
+    { id: 'evaluations', title: 'Đánh giá', to: null, icon: Award },
+  ],
+  hr: [
+    {
+      id: 'dashboard',
+      title: 'Dashboard',
+      to: '/dashboard',
+      icon: LayoutDashboard,
+      group: 'Tổng quan',
     },
     {
-      title: 'Pages',
-      items: [
-        {
-          title: 'Auth',
-          icon: ShieldCheck,
-          items: [
-            {
-              title: 'Sign In',
-              url: '/sign-in',
-            },
-            {
-              title: 'Sign In (2 Col)',
-              url: '/sign-in-2',
-            },
-            {
-              title: 'Sign Up',
-              url: '/sign-up',
-            },
-            {
-              title: 'Forgot Password',
-              url: '/forgot-password',
-            },
-            {
-              title: 'OTP',
-              url: '/otp',
-            },
-          ],
-        },
-        {
-          title: 'Errors',
-          icon: Bug,
-          items: [
-            {
-              title: 'Unauthorized',
-              url: '/errors/unauthorized',
-              icon: Lock,
-            },
-            {
-              title: 'Forbidden',
-              url: '/errors/forbidden',
-              icon: UserX,
-            },
-            {
-              title: 'Not Found',
-              url: '/errors/not-found',
-              icon: FileX,
-            },
-            {
-              title: 'Internal Server Error',
-              url: '/errors/internal-server-error',
-              icon: ServerOff,
-            },
-            {
-              title: 'Maintenance Error',
-              url: '/errors/maintenance-error',
-              icon: Construction,
-            },
-          ],
-        },
-      ],
+      id: 'review-profiles',
+      title: 'Xét duyệt hồ sơ',
+      to: null,
+      icon: FileCheck2,
+      group: 'Tuyển dụng & Hồ sơ',
     },
     {
-      title: 'Other',
-      items: [
-        {
-          title: 'Settings',
-          icon: Settings,
-          items: [
-            {
-              title: 'Profile',
-              url: '/settings',
-              icon: UserCog,
-            },
-            {
-              title: 'Account',
-              url: '/settings/account',
-              icon: Wrench,
-            },
-            {
-              title: 'Appearance',
-              url: '/settings/appearance',
-              icon: Palette,
-            },
-            {
-              title: 'Notifications',
-              url: '/settings/notifications',
-              icon: Bell,
-            },
-            {
-              title: 'Display',
-              url: '/settings/display',
-              icon: Monitor,
-            },
-          ],
-        },
-        {
-          title: 'Help Center',
-          url: '/help-center',
-          icon: HelpCircle,
-        },
-      ],
+      id: 'intern-profiles',
+      title: 'Hồ sơ thực tập sinh',
+      to: null,
+      icon: Users,
+      group: 'Tuyển dụng & Hồ sơ',
+    },
+    {
+      id: 'contracts',
+      title: 'Hợp đồng',
+      to: null,
+      icon: FileSignature,
+      group: 'Tuyển dụng & Hồ sơ',
+    },
+    {
+      id: 'programs',
+      title: 'Chương trình thực tập',
+      to: '/hr/programs',
+      icon: CalendarRange,
+      group: 'Tổ chức thực tập',
+    },
+    {
+      id: 'schedule',
+      title: 'Lịch thực tập',
+      to: null,
+      icon: CalendarDays,
+      group: 'Tổ chức thực tập',
+    },
+    {
+      id: 'departments',
+      title: 'Phòng ban',
+      to: '/departments',
+      icon: Building2,
+      group: 'Tổ chức thực tập',
+    },
+    {
+      id: 'mentors',
+      title: 'Mentor & Phân công',
+      to: null,
+      icon: UserCheck,
+      group: 'Tổ chức thực tập',
+    },
+    {
+      id: 'attendance',
+      title: 'Chấm công & Nghỉ phép',
+      to: null,
+      icon: Clock,
+      group: 'Vận hành & Báo cáo',
+    },
+    {
+      id: 'allowances',
+      title: 'Phụ cấp & Hỗ trợ',
+      to: null,
+      icon: Wallet,
+      group: 'Vận hành & Báo cáo',
+    },
+    {
+      id: 'analytics',
+      title: 'Đánh giá & Thống kê',
+      to: null,
+      icon: BarChart3,
+      group: 'Vận hành & Báo cáo',
+    },
+  ],
+  admin: [
+    {
+      id: 'dashboard',
+      title: 'Dashboard',
+      to: '/dashboard',
+      icon: LayoutDashboard,
+      group: 'Tổng quan',
+    },
+    {
+      id: 'accounts',
+      title: 'Tài khoản người dùng',
+      to: '/admin/accounts',
+      icon: Users,
+      group: 'Quản trị hệ thống',
+    },
+    {
+      id: 'roles',
+      title: 'Phân quyền',
+      to: null,
+      icon: ShieldCheck,
+      group: 'Quản trị hệ thống',
+    },
+    {
+      id: 'departments',
+      title: 'Phòng ban',
+      to: '/departments',
+      icon: Building2,
+      group: 'Tổ chức thực tập',
+    },
+    {
+      id: 'integrations',
+      title: 'Tích hợp hệ thống',
+      to: null,
+      icon: PlugZap,
+      group: 'Tích hợp & Bảo mật',
+    },
+    {
+      id: 'backup',
+      title: 'Sao lưu dữ liệu',
+      to: null,
+      icon: DatabaseBackup,
+      group: 'Tích hợp & Bảo mật',
+    },
+    {
+      id: 'audit-logs',
+      title: 'Nhật ký hoạt động',
+      to: null,
+      icon: Activity,
+      group: 'Tích hợp & Bảo mật',
     },
   ],
 }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { addDays, format, isAfter, startOfDay, startOfWeek } from 'date-fns'
 import { vi } from 'date-fns/locale'
 import {
@@ -203,8 +204,8 @@ export function InternDashboard() {
                 </li>
               ))}
             </ul>
-            <Button size='sm' variant='outline' className='w-fit shrink-0'>
-              Hoàn tất ngay
+            <Button asChild size='sm' variant='outline' className='w-fit shrink-0'>
+              <Link to='/intern/contracts'>Xem hồ sơ &amp; hợp đồng</Link>
             </Button>
           </AlertDescription>
         </Alert>
@@ -332,8 +333,8 @@ export function InternDashboard() {
                   Chưa đến
                 </span>
               </div>
-              <Button variant='destructive' size='sm' className='shrink-0'>
-                Nộp đơn xin nghỉ
+              <Button asChild variant='outline' size='sm' className='shrink-0'>
+                <Link to='/intern/attendance'>Xem chấm công</Link>
               </Button>
             </div>
           </CardContent>
@@ -422,16 +423,16 @@ export function InternDashboard() {
                 Top 4 task cần theo dõi và cập nhật tiến độ
               </CardDescription>
             </div>
-            <Button variant='ghost' size='sm' className='text-brand-strong'>
-              Xem tất cả
+            <Button asChild variant='ghost' size='sm' className='text-brand-strong'>
+              <Link to='/intern/tasks'>Xem tất cả</Link>
             </Button>
           </CardHeader>
           <CardContent className='space-y-3'>
             {INTERN_DASHBOARD.tasks.map((task, idx) => (
               <div key={task.id}>
                 {idx > 0 && <Separator className='mb-3' />}
-                <button
-                  type='button'
+                <Link
+                  to='/intern/tasks'
                   className='flex w-full items-center justify-between gap-3 rounded-lg p-2 text-start transition-colors hover:bg-muted/60'
                 >
                   <div className='min-w-0 space-y-1'>
@@ -453,7 +454,7 @@ export function InternDashboard() {
                   >
                     {task.status}
                   </Badge>
-                </button>
+                </Link>
               </div>
             ))}
           </CardContent>

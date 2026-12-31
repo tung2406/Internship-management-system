@@ -14,6 +14,7 @@ import { Route as AdminRouteRouteImport } from './routes/admin/route'
 import { Route as DashboardRouteRouteImport } from './routes/dashboard/route'
 import { Route as DepartmentsRouteImport } from './routes/departments'
 import { Route as HrRouteRouteImport } from './routes/hr/route'
+import { Route as InternRouteRouteImport } from './routes/intern/route'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as authForgotPasswordRouteImport } from './routes/(auth)/forgot-password'
 import { Route as authResetPasswordRouteImport } from './routes/(auth)/reset-password'
@@ -24,6 +25,13 @@ import { Route as AdminAccountsRouteImport } from './routes/admin/accounts'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as ErrorCodeRouteImport } from './routes/error/$code'
 import { Route as HrProgramsRouteImport } from './routes/hr/programs'
+import { Route as InternIndexRouteImport } from './routes/intern/index'
+import { Route as InternAttendanceRouteImport } from './routes/intern/attendance'
+import { Route as InternBenefitsRouteImport } from './routes/intern/benefits'
+import { Route as InternContractsRouteImport } from './routes/intern/contracts'
+import { Route as InternReportsRouteImport } from './routes/intern/reports'
+import { Route as InternScheduleRouteImport } from './routes/intern/schedule'
+import { Route as InternTasksRouteImport } from './routes/intern/tasks'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -48,6 +56,11 @@ const DepartmentsRoute = DepartmentsRouteImport.update({
 const HrRouteRoute = HrRouteRouteImport.update({
   id: '/hr',
   path: '/hr',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InternRouteRoute = InternRouteRouteImport.update({
+  id: '/intern',
+  path: '/intern',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProfileRoute = ProfileRouteImport.update({
@@ -100,12 +113,48 @@ const HrProgramsRoute = HrProgramsRouteImport.update({
   path: '/programs',
   getParentRoute: () => HrRouteRoute,
 } as any)
+const InternIndexRoute = InternIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => InternRouteRoute,
+} as any)
+const InternAttendanceRoute = InternAttendanceRouteImport.update({
+  id: '/attendance',
+  path: '/attendance',
+  getParentRoute: () => InternRouteRoute,
+} as any)
+const InternBenefitsRoute = InternBenefitsRouteImport.update({
+  id: '/benefits',
+  path: '/benefits',
+  getParentRoute: () => InternRouteRoute,
+} as any)
+const InternContractsRoute = InternContractsRouteImport.update({
+  id: '/contracts',
+  path: '/contracts',
+  getParentRoute: () => InternRouteRoute,
+} as any)
+const InternReportsRoute = InternReportsRouteImport.update({
+  id: '/reports',
+  path: '/reports',
+  getParentRoute: () => InternRouteRoute,
+} as any)
+const InternScheduleRoute = InternScheduleRouteImport.update({
+  id: '/schedule',
+  path: '/schedule',
+  getParentRoute: () => InternRouteRoute,
+} as any)
+const InternTasksRoute = InternTasksRouteImport.update({
+  id: '/tasks',
+  path: '/tasks',
+  getParentRoute: () => InternRouteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteRouteWithChildren
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/hr': typeof HrRouteRouteWithChildren
+  '/intern': typeof InternRouteRouteWithChildren
   '/departments': typeof DepartmentsRoute
   '/profile': typeof ProfileRoute
   '/forgot-password': typeof authForgotPasswordRoute
@@ -116,7 +165,14 @@ export interface FileRoutesByFullPath {
   '/admin/accounts': typeof AdminAccountsRoute
   '/error/$code': typeof ErrorCodeRoute
   '/hr/programs': typeof HrProgramsRoute
+  '/intern/attendance': typeof InternAttendanceRoute
+  '/intern/benefits': typeof InternBenefitsRoute
+  '/intern/contracts': typeof InternContractsRoute
+  '/intern/reports': typeof InternReportsRoute
+  '/intern/schedule': typeof InternScheduleRoute
+  '/intern/tasks': typeof InternTasksRoute
   '/dashboard/': typeof DashboardIndexRoute
+  '/intern/': typeof InternIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -132,7 +188,14 @@ export interface FileRoutesByTo {
   '/admin/accounts': typeof AdminAccountsRoute
   '/error/$code': typeof ErrorCodeRoute
   '/hr/programs': typeof HrProgramsRoute
+  '/intern/attendance': typeof InternAttendanceRoute
+  '/intern/benefits': typeof InternBenefitsRoute
+  '/intern/contracts': typeof InternContractsRoute
+  '/intern/reports': typeof InternReportsRoute
+  '/intern/schedule': typeof InternScheduleRoute
+  '/intern/tasks': typeof InternTasksRoute
   '/dashboard': typeof DashboardIndexRoute
+  '/intern': typeof InternIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -140,6 +203,7 @@ export interface FileRoutesById {
   '/admin': typeof AdminRouteRouteWithChildren
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/hr': typeof HrRouteRouteWithChildren
+  '/intern': typeof InternRouteRouteWithChildren
   '/departments': typeof DepartmentsRoute
   '/profile': typeof ProfileRoute
   '/(auth)/forgot-password': typeof authForgotPasswordRoute
@@ -150,7 +214,14 @@ export interface FileRoutesById {
   '/admin/accounts': typeof AdminAccountsRoute
   '/error/$code': typeof ErrorCodeRoute
   '/hr/programs': typeof HrProgramsRoute
+  '/intern/attendance': typeof InternAttendanceRoute
+  '/intern/benefits': typeof InternBenefitsRoute
+  '/intern/contracts': typeof InternContractsRoute
+  '/intern/reports': typeof InternReportsRoute
+  '/intern/schedule': typeof InternScheduleRoute
+  '/intern/tasks': typeof InternTasksRoute
   '/dashboard/': typeof DashboardIndexRoute
+  '/intern/': typeof InternIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -159,6 +230,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/dashboard'
     | '/hr'
+    | '/intern'
     | '/departments'
     | '/profile'
     | '/forgot-password'
@@ -169,7 +241,14 @@ export interface FileRouteTypes {
     | '/admin/accounts'
     | '/error/$code'
     | '/hr/programs'
+    | '/intern/attendance'
+    | '/intern/benefits'
+    | '/intern/contracts'
+    | '/intern/reports'
+    | '/intern/schedule'
+    | '/intern/tasks'
     | '/dashboard/'
+    | '/intern/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -185,13 +264,21 @@ export interface FileRouteTypes {
     | '/admin/accounts'
     | '/error/$code'
     | '/hr/programs'
+    | '/intern/attendance'
+    | '/intern/benefits'
+    | '/intern/contracts'
+    | '/intern/reports'
+    | '/intern/schedule'
+    | '/intern/tasks'
     | '/dashboard'
+    | '/intern'
   id:
     | '__root__'
     | '/'
     | '/admin'
     | '/dashboard'
     | '/hr'
+    | '/intern'
     | '/departments'
     | '/profile'
     | '/(auth)/forgot-password'
@@ -202,7 +289,14 @@ export interface FileRouteTypes {
     | '/admin/accounts'
     | '/error/$code'
     | '/hr/programs'
+    | '/intern/attendance'
+    | '/intern/benefits'
+    | '/intern/contracts'
+    | '/intern/reports'
+    | '/intern/schedule'
+    | '/intern/tasks'
     | '/dashboard/'
+    | '/intern/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -210,6 +304,7 @@ export interface RootRouteChildren {
   AdminRouteRoute: typeof AdminRouteRouteWithChildren
   DashboardRouteRoute: typeof DashboardRouteRouteWithChildren
   HrRouteRoute: typeof HrRouteRouteWithChildren
+  InternRouteRoute: typeof InternRouteRouteWithChildren
   DepartmentsRoute: typeof DepartmentsRoute
   ProfileRoute: typeof ProfileRoute
   authForgotPasswordRoute: typeof authForgotPasswordRoute
@@ -255,6 +350,13 @@ declare module '@tanstack/react-router' {
       path: '/hr'
       fullPath: '/hr'
       preLoaderRoute: typeof HrRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/intern': {
+      id: '/intern'
+      path: '/intern'
+      fullPath: '/intern'
+      preLoaderRoute: typeof InternRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/profile': {
@@ -327,6 +429,55 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HrProgramsRouteImport
       parentRoute: typeof HrRouteRoute
     }
+    '/intern/': {
+      id: '/intern/'
+      path: '/'
+      fullPath: '/intern/'
+      preLoaderRoute: typeof InternIndexRouteImport
+      parentRoute: typeof InternRouteRoute
+    }
+    '/intern/attendance': {
+      id: '/intern/attendance'
+      path: '/attendance'
+      fullPath: '/intern/attendance'
+      preLoaderRoute: typeof InternAttendanceRouteImport
+      parentRoute: typeof InternRouteRoute
+    }
+    '/intern/benefits': {
+      id: '/intern/benefits'
+      path: '/benefits'
+      fullPath: '/intern/benefits'
+      preLoaderRoute: typeof InternBenefitsRouteImport
+      parentRoute: typeof InternRouteRoute
+    }
+    '/intern/contracts': {
+      id: '/intern/contracts'
+      path: '/contracts'
+      fullPath: '/intern/contracts'
+      preLoaderRoute: typeof InternContractsRouteImport
+      parentRoute: typeof InternRouteRoute
+    }
+    '/intern/reports': {
+      id: '/intern/reports'
+      path: '/reports'
+      fullPath: '/intern/reports'
+      preLoaderRoute: typeof InternReportsRouteImport
+      parentRoute: typeof InternRouteRoute
+    }
+    '/intern/schedule': {
+      id: '/intern/schedule'
+      path: '/schedule'
+      fullPath: '/intern/schedule'
+      preLoaderRoute: typeof InternScheduleRouteImport
+      parentRoute: typeof InternRouteRoute
+    }
+    '/intern/tasks': {
+      id: '/intern/tasks'
+      path: '/tasks'
+      fullPath: '/intern/tasks'
+      preLoaderRoute: typeof InternTasksRouteImport
+      parentRoute: typeof InternRouteRoute
+    }
   }
 }
 
@@ -365,11 +516,36 @@ const HrRouteRouteChildren: HrRouteRouteChildren = {
 const HrRouteRouteWithChildren =
   HrRouteRoute._addFileChildren(HrRouteRouteChildren)
 
+interface InternRouteRouteChildren {
+  InternAttendanceRoute: typeof InternAttendanceRoute
+  InternBenefitsRoute: typeof InternBenefitsRoute
+  InternContractsRoute: typeof InternContractsRoute
+  InternReportsRoute: typeof InternReportsRoute
+  InternScheduleRoute: typeof InternScheduleRoute
+  InternTasksRoute: typeof InternTasksRoute
+  InternIndexRoute: typeof InternIndexRoute
+}
+
+const InternRouteRouteChildren: InternRouteRouteChildren = {
+  InternAttendanceRoute: InternAttendanceRoute,
+  InternBenefitsRoute: InternBenefitsRoute,
+  InternContractsRoute: InternContractsRoute,
+  InternReportsRoute: InternReportsRoute,
+  InternScheduleRoute: InternScheduleRoute,
+  InternTasksRoute: InternTasksRoute,
+  InternIndexRoute: InternIndexRoute,
+}
+
+const InternRouteRouteWithChildren = InternRouteRoute._addFileChildren(
+  InternRouteRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRouteRoute: AdminRouteRouteWithChildren,
   DashboardRouteRoute: DashboardRouteRouteWithChildren,
   HrRouteRoute: HrRouteRouteWithChildren,
+  InternRouteRoute: InternRouteRouteWithChildren,
   DepartmentsRoute: DepartmentsRoute,
   ProfileRoute: ProfileRoute,
   authForgotPasswordRoute: authForgotPasswordRoute,
