@@ -66,12 +66,15 @@ export async function changePasswordApi(payload: {
   currentPassword: string
   newPassword: string
 }) {
-  const { data } = await apiClient.post<{ message: string }>(
-    '/auth/change-password',
-    payload,
-    { timeout: 10000 }
-  )
-  return data
+  const { sessionId, syncSessionHint } = useAuthStore.getState().auth
+  const { data } = await apiClient.post<{
+    message: string
+    rememberMe?: boolean
+  }>('/auth/change-password', payload, { timeout: 10000, withCredentials: true })
+  // A different login in another tab can replace both cookies. The server
+  // restores the HttpOnly cookie and signals when to update the matching hint.
+  if (data.rememberMe !== undefined) syncSessionHint(sessionId, data.rememberMe)
+  return { message: data.message }
 }
 
 export type OtpPurpose = 'register' | 'login' | 'forgot-password'

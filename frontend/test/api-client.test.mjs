@@ -1,5 +1,10 @@
 import { createElement } from 'react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  MutationObserver,
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query'
 import {
   createMemoryHistory,
   createRouter,
@@ -323,6 +328,7 @@ test('Profile sends the two passwords with the access token and keeps the sessio
   const body = { currentPassword: 'old123', newPassword: 'new-password-example' }
   respond = config => {
     assert.equal(config.url, '/auth/change-password')
+    assert.equal(config.withCredentials, true)
     assert.equal(config.method, 'post')
     assert.equal(config.headers.Authorization, 'Bearer ' + renewed)
     assert.deepEqual(JSON.parse(config.data), body)
@@ -330,6 +336,58 @@ test('Profile sends the two passwords with the access token and keeps the sessio
   }
   await assert.rejects(api.changePasswordApi(body), { status: 400 })
   assert.equal(auth().accessToken, renewed)
+})
+
+test('A late password response cannot restore a signed-out tab or overwrite a newer login', async t => {
+  globalThis.document = { cookie: '' }
+  t.after(() => { delete globalThis.document })
+  const next = token('next-session', 2000000000)
+  for (const replacement of ['', next]) {
+    auth().setAccessToken(renewed, true)
+    let cookie
+    respond = async () => {
+      auth().reset()
+      if (replacement) auth().setAccessToken(replacement, false)
+      cookie = document.cookie
+      return { data: { message: 'OK', rememberMe: true } }
+    }
+    await api.changePasswordApi({ currentPassword: 'old123', newPassword: 'new-password-example' })
+    assert.equal(auth().accessToken, replacement)
+    assert.equal(document.cookie, cookie)
+  }
+})
+
+test('Offline profile changes fail immediately and never replay after leaving the form', async t => {
+  const { changePasswordMutation } = await vite.ssrLoadModule('/src/features/profile/api.ts')
+  const client = new QueryClient()
+  client.mount()
+  const observer = new MutationObserver(client, changePasswordMutation)
+  const unsubscribe = observer.subscribe(() => {})
+  t.after(() => {
+    unsubscribe()
+    client.clear()
+    client.unmount()
+    onlineManager.setOnline(true)
+  })
+  let sent = 0
+  respond = async () => {
+    sent++
+    return { data: { message: 'OK' } }
+  }
+  const input = { currentPassword: 'old123', newPassword: 'new-password-example' }
+  onlineManager.setOnline(false)
+  const attempt = observer.mutate(input).catch(error => error.code)
+  await new Promise(resolve => setImmediate(resolve))
+  const paused = observer.getCurrentResult().isPaused
+  unsubscribe()
+  onlineManager.setOnline(true)
+  await client.resumePausedMutations()
+  assert.equal(await attempt, AxiosError.ERR_NETWORK)
+  assert.equal(paused, false)
+  assert.equal(sent, 0)
+  assert.equal(client.isMutating(), 0)
+  await observer.mutate(input)
+  assert.equal(sent, 1)
 })
 
 test('New passwords use the same character and byte limits, including Unicode', async () => {

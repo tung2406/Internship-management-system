@@ -1,7 +1,27 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { apiClient } from '@/lib/api-client'
+import {
+  mutationOptions,
+  onlineManager,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
+import { AxiosError } from 'axios'
+import { apiClient, changePasswordApi } from '@/lib/api-client'
 import type { DashboardRole } from '@/lib/auth-session'
 import { useAuthStore } from '@/stores/auth-store'
+
+export const changePasswordMutation = mutationOptions({
+  // A password change needs a fresh submit. Never queue credentials for reconnect.
+  networkMode: 'always',
+  retry: false,
+  gcTime: 0,
+  mutationFn: (input: Parameters<typeof changePasswordApi>[0]) => {
+    if (!onlineManager.isOnline() || navigator.onLine === false) {
+      throw new AxiosError('Offline', AxiosError.ERR_NETWORK)
+    }
+    return changePasswordApi(input)
+  },
+})
 
 export type ProfileGender = 'NAM' | 'NU' | 'KHAC'
 

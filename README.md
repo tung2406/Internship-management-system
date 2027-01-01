@@ -285,9 +285,11 @@ Nếu email hoặc CCCD được tài khoản khác sử dụng trong lúc chờ
 
 ### Đổi mật khẩu trong hồ sơ
 
-Frontend kiểm tra hai lần nhập mật khẩu mới trùng nhau rồi gọi `POST /api/auth/change-password` qua `apiClient` với Bearer Access Token và JSON gồm `currentPassword`, `newPassword`. Mật khẩu hiện tại áp dụng quy tắc đăng nhập. Mật khẩu mới phải khác mật khẩu hiện tại và đáp ứng quy tắc đăng ký.
+Frontend kiểm tra hai lần nhập mật khẩu mới trùng nhau rồi gọi `POST /api/auth/change-password` qua `apiClient` với `withCredentials: true`, Bearer Access Token và JSON gồm `currentPassword`, `newPassword`. Mật khẩu hiện tại áp dụng quy tắc đăng nhập. Mật khẩu mới phải khác mật khẩu hiện tại và đáp ứng quy tắc đăng ký. Khi ngoại tuyến, form báo lỗi ngay. Người dùng cần bấm đổi mật khẩu lại sau khi có mạng.
 
 - Thành công trả HTTP 200 với `{"message":"Đổi mật khẩu thành công."}`. Backend giữ phiên xác định bởi Access Token, thu hồi các phiên khác của cùng tài khoản và hủy OTP cùng token khôi phục chưa dùng trong cùng giao dịch. Hệ thống gửi email thông báo sau khi lưu.
+- Nếu một tab khác đã đăng nhập lại cùng tài khoản, backend cấp lại cookie HttpOnly cho phiên gửi yêu cầu, giữ hạn phiên và trả thêm `rememberMe` để web đồng bộ `ims_session` theo lựa chọn ghi nhớ gần nhất trên trình duyệt. Cookie thuộc tài khoản khác hoặc phiên thay thế không còn hợp lệ sẽ khiến API trả HTTP 409 và yêu cầu tải lại trang. Mật khẩu vẫn giữ nguyên.
+- Khi tạo OTP đăng nhập cho thực tập sinh, backend kiểm tra lại phiên bản mật khẩu ngay trong giao dịch. Mã gắn với mật khẩu cũ không làm người dùng phải đợi 60 giây khi đăng nhập bằng mật khẩu mới.
 - Sai mật khẩu hiện tại trả HTTP 400 với mã `CURRENT_PASSWORD_INVALID`. Dùng lại mật khẩu hiện tại trả HTTP 400 với mã `PASSWORD_UNCHANGED`. Cả hai trường hợp đều giữ nguyên phiên đăng nhập.
 - Giới hạn riêng 5 yêu cầu mỗi tài khoản và 30 yêu cầu mỗi IP trong một phút. Khi vượt giới hạn, API trả HTTP 429 kèm `Retry-After`.
 
@@ -305,7 +307,7 @@ Frontend kiểm tra hai lần nhập mật khẩu mới trùng nhau rồi gọi 
 Frontend chỉ giữ Access Token trong bộ nhớ của tab. Cookie `ims_session` lưu mã phiên và tùy chọn ghi nhớ để nhận diện phiên khi tải lại trang. Cookie này dùng `SameSite=Lax`, bật `Secure` trên HTTPS và ở bản build production. Khi nâng cấp, ứng dụng xóa cookie chứa Access Token cũ. Mã phiên riêng lẻ không thể dùng để đăng nhập.
 
 - Backend chỉ gửi Refresh Token qua cookie `refreshToken` với `HttpOnly`, `SameSite=Lax`, `Path=/api/auth` và `Secure` khi chạy production. Với `rememberMe: true`, mỗi lần đặt cookie có hạn tối đa 7 ngày và không vượt quá hạn phiên. Nếu bỏ qua hoặc gửi `false`, cookie chỉ dùng cho phiên trình duyệt.
-- Các API đăng nhập, xác thực OTP, refresh và đăng xuất yêu cầu header `Origin` khớp với `FRONTEND_ORIGIN` hoặc một trong hai origin mặc định khi để trống cấu hình. Trình duyệt tự gửi header này. Khi thử bằng Postman, đặt `Origin: http://localhost:5173` nếu dùng cấu hình mặc định và bật lưu cookie để nhận token mới sau mỗi lần refresh.
+- Các API đăng nhập, xác thực OTP, refresh và đăng xuất yêu cầu header `Origin` khớp với `FRONTEND_ORIGIN` hoặc một trong hai origin mặc định khi để trống cấu hình. Quy tắc này cũng áp dụng khi đổi mật khẩu có gửi cookie. Trình duyệt tự gửi header này. Khi thử bằng Postman, đặt `Origin: http://localhost:5173` nếu dùng cấu hình mặc định và bật lưu cookie để nhận token mới sau mỗi lần refresh.
 
 Ví dụ dưới đây là phản hồi HTTP 200 khi đăng nhập từ web bằng tài khoản người hướng dẫn.
 

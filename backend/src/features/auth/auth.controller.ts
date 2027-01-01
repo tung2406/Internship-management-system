@@ -24,7 +24,7 @@ import { ResendOtpDto, VerifyOtpDto } from './dto/otp.dto'
 import { RegisterDto } from './dto/register.dto'
 import { ResetPasswordDto } from './dto/reset-password.dto'
 import { JwtAuthGuard, readBearerToken } from './guards/jwt-auth.guard'
-import { OriginGuard } from './guards/origin.guard'
+import { CookieOriginGuard, OriginGuard } from './guards/origin.guard'
 import {
   LoginRateLimiter,
   OtpRateLimiter,
@@ -54,11 +54,18 @@ function readRefreshCookie(cookie?: string) {
   return /(?:^|;\s*)refreshToken=([^;]+)/.exec(cookie ?? '')?.[1]
 }
 
-function sendSession(response: ServerResponse, result: AuthSession) {
-  const { accessToken, user, refreshToken, refreshExp, rememberMe } = result
+function setRefreshCookie(
+  response: ServerResponse,
+  { refreshToken, refreshExp, rememberMe }: Pick<AuthSession, 'refreshToken' | 'refreshExp' | 'rememberMe'>,
+) {
   const remaining = refreshExp - Math.floor(Date.now() / 1000)
   const maxAge = rememberMe ? Math.min(7 * 24 * 60 * 60, remaining) : undefined
   response.setHeader('Set-Cookie', refreshCookie(refreshToken, maxAge))
+}
+
+function sendSession(response: ServerResponse, result: AuthSession) {
+  const { accessToken, user } = result
+  setRefreshCookie(response, result)
   return { accessToken, user }
 }
 
@@ -110,18 +117,24 @@ export class AuthController {
   }
 
   @Post('change-password')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, CookieOriginGuard)
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
-  changePassword(
+  async changePassword(
     @CurrentUser() user: AuthUser,
     @CurrentSessionId() sessionId: string,
     @Body() input: ChangePasswordDto,
     @Ip() ip: string,
     @Res({ passthrough: true }) response: ServerResponse,
+    @Headers('cookie') cookie?: string,
   ) {
     checkLimit(response, this.changeLimiter.consume(ip, user.email), 'thử đổi mật khẩu')
-    return this.auth.changePassword(Number(user.accountNo), sessionId, input)
+    const { message, refresh } = await this.auth.changePassword(
+      Number(user.accountNo), sessionId, input, readRefreshCookie(cookie),
+    )
+    if (!refresh) return { message }
+    setRefreshCookie(response, refresh)
+    return { message, rememberMe: refresh.rememberMe }
   }
 
   @Post('login')

@@ -730,6 +730,21 @@ test('An intern OTP cannot create a session after a password, role or account ch
   assert.equal(sessions.size, 0)
 })
 
+test('The new password can replace an old login OTP immediately, but its own cooldown still applies', async () => {
+  currentAccount.role = internRole
+  const previous = await (await startLogin({ email, password })).json()
+  const newPassword = 'new-intern-password'
+  currentAccount.passwordHash = await hashPassword(newPassword)
+  const fresh = await startLogin({ email, password: newPassword })
+  assert.equal(fresh.status, 200)
+  assert.equal(otps.has(previous.requestId), false)
+  const blocked = await startLogin({ email, password: newPassword })
+  assert.equal(blocked.status, 429)
+  assert.equal((await blocked.json()).code, 'OTP_COOLDOWN')
+  assert.equal(emails.length, 2)
+  assert.equal((await finishOtp(fresh)).status, 200)
+})
+
 test('OTP cooldown applies to restarts, resending rotates the code and keeps the attempt count', async t => {
   let now = Date.now()
   t.mock.method(Date, 'now', () => now)
@@ -997,7 +1012,12 @@ test('Profile change preserves the requesting session and only revokes other ses
   sessions.set('unrelated', { accountId: 8 })
   const { token } = await recoveryToken(email)
   const newPassword = 'new-password-example'
-  const response = await postAuth('change-password', { currentPassword: password, newPassword }, accessToken)
+  // A Bearer-only API client has no browser cookie or Origin to rebind.
+  const response = await fetch(baseUrl + '/api/auth/change-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + accessToken },
+    body: JSON.stringify({ currentPassword: password, newPassword }),
+  })
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('cache-control'), 'no-store')
   assert.equal(response.headers.get('set-cookie'), null)
@@ -1026,6 +1046,28 @@ test('A profile change rolls back if the current session ends during verificatio
   assert.equal(currentAccount.passwordHash, account.passwordHash)
   assert.equal(emails.at(-1).template, 'forgot-password')
   assert.equal((await resetPassword(token, input.newPassword)).status, 200)
+})
+
+test('An invalid origin or replaced refresh cookie cannot rebind a password change to an old tab', async () => {
+  const { accessToken } = await (await login({ email, password })).json()
+  const latest = await login({ email, password })
+  const cookie = readRefreshToken(latest)
+  const change = site => fetch(baseUrl + '/api/auth/change-password', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json', Origin: site,
+      Authorization: 'Bearer ' + accessToken, Cookie: 'refreshToken=' + cookie,
+    },
+    body: JSON.stringify({ currentPassword: password, newPassword: 'new-password-example' }),
+  })
+  await assertAuthError(await change('https://example.test'), 403, 'Origin không hợp lệ.')
+  const rotated = await refresh(cookie)
+  const response = await change(origin)
+  assert.equal(response.status, 409)
+  assert.equal(response.headers.get('set-cookie'), null)
+  assert.equal(currentAccount.passwordHash, account.passwordHash)
+  assert.equal((await request('auth/me', accessToken)).status, 200)
+  assert.equal((await refresh(readRefreshToken(rotated))).status, 200)
 })
 
 test('Recovery DTOs reject malformed tokens, invalid credentials and extra fields', async () => {
