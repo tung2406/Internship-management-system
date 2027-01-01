@@ -15,6 +15,9 @@ coverage/
 *.pem
 *.key
 
+# Private uploads
+backend/storage/
+
 # Logs
 *.log
 

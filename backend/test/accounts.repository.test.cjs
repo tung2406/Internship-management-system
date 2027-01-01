@@ -28,7 +28,7 @@ test('account page and counts always restrict roles and only select necessary fi
     assert.match(sql, /INNER JOIN vai_tro role ON role.id=account.id_vai_tro/)
     assert.match(sql, /WHERE role.ten_vai_tro IN \(\?, \?, \?\)/)
     assert.deepEqual(values, ['HR', 'MENTOR', 'THUC_TAP_SINH'])
-    assert.doesNotMatch(sql, /LIKE|mat_khau|so_dien_thoai|ngay_sinh|gioi_tinh/)
+    assert.doesNotMatch(sql, /LIKE|mat_khau|so_dien_thoai|ngay_sinh|gioi_tinh|avt_url/)
   }
   const [rows, groups] = calls
   assert.match(rows.sql, /ORDER BY account.ngay_tao DESC, account.id DESC LIMIT 10( OFFSET 0)?$/)

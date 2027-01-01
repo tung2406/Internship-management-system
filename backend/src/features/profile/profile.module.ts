@@ -5,9 +5,10 @@ import { AuthModule } from '../auth'
 import { Account } from '../accounts/entities/account.entity'
 import { ProfileController } from './profile.controller'
 import { ProfileService } from './profile.service'
+import { AccountsModule } from '../accounts/accounts.module'
 
 @Module({
-  imports: [AuthModule, TypeOrmModule.forFeature([Account])],
+  imports: [AuthModule, AccountsModule, TypeOrmModule.forFeature([Account])],
   controllers: [ProfileController],
   providers: [ProfileService],
 })
