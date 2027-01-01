@@ -21,9 +21,8 @@ import {
   getServerErrorMessage,
   isServerOrNetworkError,
 } from '@/lib/handle-server-error'
-import { useAuthStore } from '@/stores/auth-store'
 import type { VerifyOtpProps } from '..'
-import { getSafeRedirectPath, otpPage } from '../../utils'
+import { otpPage } from '../../utils'
 import { verifyOtpSchema, type VerifyOtpFormValues } from '../data/schema'
 
 function remainingSeconds(resendAt: number) {
@@ -44,14 +43,12 @@ export function UserAuthForm({
   email,
   purpose,
   requestId,
-  rememberMe,
   resendAt,
   expiresIn,
   redirectTo,
   onReset,
 }: VerifyOtpProps) {
   const request = { email, purpose, requestId }
-  const auth = useAuthStore(state => state.auth)
   const navigate = useNavigate()
   const [serverError, setServerError] = useState<string | null>(null)
   const [cooldown, setCooldown] = useState(() => remainingSeconds(resendAt))
@@ -75,12 +72,7 @@ export function UserAuthForm({
       verifyOtpApi({ ...request, code: values.code }),
     gcTime: 0,
     onSuccess: result => {
-      if ('accessToken' in result) {
-        auth.setAccessToken(result.accessToken, rememberMe)
-        auth.setUser(result.user)
-        toast.success('Đăng nhập thành công.')
-        navigate({ href: getSafeRedirectPath(redirectTo), replace: true })
-      } else if ('token' in result) {
+      if ('token' in result) {
         onReset(result.token)
       } else {
         toast.success(result.message)
@@ -117,7 +109,7 @@ export function UserAuthForm({
   const { mutate: resend, isPending: isResending } = useMutation({
     mutationFn: () => sendOtpApi(request),
     onSuccess: result => {
-      navigate(otpPage(result, email, redirectTo, rememberMe))
+      navigate(otpPage(result, email, redirectTo))
       toast.success(result.message)
     },
     onError: error => {
@@ -128,8 +120,7 @@ export function UserAuthForm({
           otpPage(
             { requestId, purpose, expiresIn, resendAfter: retryAfter },
             email,
-            redirectTo,
-            rememberMe
+            redirectTo
           )
         )
       }

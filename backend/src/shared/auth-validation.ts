@@ -50,7 +50,7 @@ export const authFields = {
   identityNumber: trimmed('Vui lòng nhập số CCCD.')
     .pipe(z.string().regex(/^[0-9]{12}$/, 'Số căn cước phải có 12 chữ số.')),
   rememberMe: z.boolean('Lựa chọn ghi nhớ đăng nhập không hợp lệ.'),
-  otpPurpose: z.enum(['register', 'login', 'forgot-password'], 'Mục đích OTP không hợp lệ.'),
+  otpPurpose: z.enum(['register', 'forgot-password'], 'Mục đích OTP không hợp lệ.'),
   otpRequestId: z.uuidv4('Yêu cầu xác thực không hợp lệ.'),
   otpCode: z.string('Mã OTP phải gồm 6 chữ số.')
     .regex(/^[0-9]{6}$/, 'Mã OTP phải gồm 6 chữ số.'),

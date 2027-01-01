@@ -10,7 +10,6 @@ import { Account } from '../dist/features/accounts/entities/account.entity.js'
 import { LoginSession } from '../dist/features/auth/entities/login-session.entity.js'
 import { PasswordReset } from '../dist/features/auth/entities/password-reset.entity.js'
 import { Otp } from '../dist/features/auth/entities/otp.entity.js'
-import { OtpService } from '../dist/features/auth/otp.service.js'
 import { LoginRateLimiter, OtpRateLimiter } from '../dist/features/auth/login-rate-limiter.js'
 import { MailerSendProvider } from '../dist/features/mail/mailersend.provider.js'
 import { Department } from '../dist/features/departments/entities/department.entity.js'
@@ -131,13 +130,12 @@ afterEach(async () => {
 
 async function login(rememberMe = true) {
   const previousCookie = refreshCookie
-  const challenge = await api.loginApi({ ...credentials, rememberMe })
-  assert.equal(challenge.purpose, 'login')
-  assert.equal(challenge.accessToken, undefined)
-  assert.equal(refreshCookie, previousCookie)
-  const result = await api.verifyOtpApi(otpRequest(challenge))
+  const sent = emails.length
+  const result = await api.loginApi({ ...credentials, rememberMe })
+  assert.equal(emails.length, sent)
   assert.deepEqual(Object.keys(result).sort(), ['accessToken', 'user'])
   assert.ok(refreshCookie)
+  assert.notEqual(refreshCookie, previousCookie)
   auth().setAccessToken(result.accessToken, rememberMe)
   auth().setUser(result.user)
   calls.length = 0
@@ -161,7 +159,9 @@ function refresh(cookie) {
 }
 
 test('Registration, login, CORS and protected routes match the frontend contract', async () => {
+  assert.equal(refreshCookie, '')
   const { accessToken, user } = await login()
+  assert.equal(await db.getRepository(Otp).countBy({ email: credentials.email }), 0)
   const account = await db.getRepository(Account).findOneByOrFail({ email: credentials.email })
   assert.deepEqual(user, {
     accountNo: String(account.id),
@@ -512,20 +512,20 @@ test('A rejected refresh on cookie reuse stops without a loop', async t => {
   assert.equal(calls.length, 2)
 })
 
-test('MySQL allows only one concurrent OTP claim and creates just one session', async () => {
-  const challenge = await api.loginApi({ ...credentials, rememberMe: true })
+test('Concurrent recovery OTP claims create just one reset token and no session', async () => {
+  const challenge = await api.forgotPasswordApi({ email: credentials.email })
   const request = otpRequest(challenge)
-  const sessions = db.getRepository(LoginSession)
   const { id: accountId } = await db.getRepository(Account).findOneByOrFail({ email: credentials.email })
-  assert.equal(await sessions.countBy({ accountId }), 0)
   const results = await Promise.allSettled([api.verifyOtpApi(request), api.verifyOtpApi(request)])
   assert.equal(results.filter(result => result.status === 'fulfilled').length, 1)
   assert.equal(results.find(result => result.status === 'rejected').reason.status, 400)
-  assert.equal(await sessions.countBy({ accountId }), 1)
+  assert.equal(await db.getRepository(PasswordReset).countBy({ accountId }), 1)
+  assert.equal(await db.getRepository(LoginSession).countBy({ accountId }), 0)
+  assert.equal(refreshCookie, '')
 })
 
 test('Resends rotate the code and concurrent wrong attempts share the same MySQL limit', async () => {
-  const challenge = await api.loginApi({ ...credentials, rememberMe: true })
+  const challenge = await api.forgotPasswordApi({ email: credentials.email })
   const first = otpRequest(challenge)
   const { code, ...request } = first
   await assert.rejects(api.sendOtpApi(request), { status: 429 })
@@ -541,14 +541,14 @@ test('Resends rotate the code and concurrent wrong attempts share the same MySQL
   assert.equal(refreshCookie, '')
 })
 
-test('Profile password change keeps this session, revokes others and cancels pending recovery and login', async () => {
+test('Profile password change keeps this session, revokes others and cancels pending recovery', async () => {
   const other = await login()
   const otherCookie = refreshCookie
   const current = await login()
   const currentCookie = refreshCookie
-  const pending = otpRequest(await api.loginApi({ ...credentials, rememberMe: true }))
   const recovery = await api.forgotPasswordApi({ email: credentials.email })
   const { token } = await api.verifyOtpApi(otpRequest(recovery))
+  const pending = otpRequest(await api.forgotPasswordApi({ email: credentials.email }))
   const newPassword = randomUUID()
   await assert.rejects(api.changePasswordApi({ currentPassword: randomUUID(), newPassword }), { status: 400 })
   assert.equal(auth().accessToken, current.accessToken)
@@ -619,16 +619,17 @@ test('A stale tab cannot replace the browser session of a different account', as
   await login()
 })
 
-test('A delayed intern login cannot send a stale OTP or block the new password', async t => {
+test('A delayed intern login cannot create a session after a password change', async t => {
   await login()
-  const service = app.get(OtpService)
-  const issue = service.issue.bind(service)
+  const accounts = app.get(AccountsService)
+  const find = accounts.findForLogin.bind(accounts)
   const waiting = Promise.withResolvers()
   const resume = Promise.withResolvers()
-  const delayed = t.mock.method(service, 'issue', async (...args) => {
+  const delayed = t.mock.method(accounts, 'findForLogin', async email => {
+    const candidate = await find(email)
     waiting.resolve()
     await resume.promise
-    return issue(...args)
+    return candidate
   })
   const oldLogin = api.loginApi({ ...credentials, rememberMe: false })
   const newPassword = randomUUID()
@@ -642,7 +643,7 @@ test('A delayed intern login cannot send a stale OTP or block the new password',
   const mailCount = emails.length
   await assert.rejects(oldLogin, { status: 401 })
   assert.equal(emails.length, mailCount)
-  assert.equal(await db.getRepository(Otp).countBy({ email: credentials.email, purpose: 'login' }), 0)
+  assert.equal(await db.getRepository(LoginSession).countBy({ accountId: Number(auth().user.accountNo) }), 1)
   credentials.password = newPassword
   await login()
 })
@@ -661,17 +662,17 @@ test('Concurrent profile changes cannot both replace the same password', async (
   await login()
 })
 
-test('Password reset verifies OTP once, revokes sessions and rejects pending logins', async () => {
+test('Password reset verifies OTP once, revokes sessions and cancels pending recovery', async () => {
   const first = await login()
   const firstCookie = refreshCookie
   const second = await login()
-  const pending = otpRequest(await api.loginApi({ ...credentials, rememberMe: true }))
   const challenge = await api.forgotPasswordApi({ email: credentials.email })
   assert.equal(challenge.purpose, 'forgot-password')
   const recovery = otpRequest(challenge)
   const { token } = await api.verifyOtpApi(recovery)
   await assert.rejects(api.verifyOtpApi(recovery), { status: 400 })
   assert.match(token, /^[a-f0-9]{64}$/)
+  const pending = otpRequest(await api.forgotPasswordApi({ email: credentials.email }))
   const payload = { token, newPassword: randomUUID() }
   const attempts = await Promise.allSettled([api.resetPasswordApi(payload), api.resetPasswordApi(payload)])
   assert.equal(attempts.filter(result => result.status === 'fulfilled').length, 1)

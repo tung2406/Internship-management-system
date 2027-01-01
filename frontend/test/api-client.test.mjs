@@ -474,7 +474,7 @@ test('Registration posts to the public endpoint without changing the session', a
   assert.equal(auth().accessToken, expired)
 })
 
-test('OTP page keeps the request out of the URL and renders all three purposes', async () => {
+test('OTP page redirects old login requests and only renders registration and recovery', async () => {
   const { routeTree } = await vite.ssrLoadModule('/src/routeTree.gen.ts')
   const { otpPage } = await vite.ssrLoadModule('/src/features/auth/utils.ts')
   const { VerifyOtp } = await vite.ssrLoadModule('/src/features/auth/verify-otp/index.tsx')
@@ -486,14 +486,20 @@ test('OTP page keeps the request out of the URL and renders all three purposes',
     () => Route.options.beforeLoad({ search: {}, location: { state: {} } }),
     error => error.options?.to === '/sign-in'
   )
-  for (const purpose of ['register', 'login', 'forgot-password']) {
+  const search = { redirect: '/dashboard' }
+  assert.throws(
+    () => Route.options.beforeLoad({ search, location: { state: { otp: { purpose: 'login' } } } }),
+    error => error.options?.to === '/sign-in' && error.options.search.redirect === search.redirect
+  )
+  for (const purpose of ['register', 'forgot-password']) {
     const challenge = { requestId: 'test-request', purpose, resendAfter: 60, expiresIn: 300 }
-    const page = otpPage(challenge, 'tên@example.test', '/dashboard', true)
+    const page = otpPage(challenge, 'tên@example.test', '/dashboard')
     const location = router.buildLocation(page)
     assert.equal(location.href, '/verify-otp?redirect=%2Fdashboard')
     const { otp } = Route.options.beforeLoad({ search: page.search, location })
     assert.equal(otp.requestId, challenge.requestId)
-    assert.equal(otp.rememberMe, true)
+    assert.equal(otp.purpose, purpose)
+    assert.ok(!('rememberMe' in otp))
     const html = renderToStaticMarkup(createElement(
       RouterContextProvider, { router },
       createElement(QueryClientProvider, { client }, createElement(VerifyOtp, otp))
@@ -504,7 +510,7 @@ test('OTP page keeps the request out of the URL and renders all three purposes',
   }
 })
 
-test('Resend and retry deadlines survive reload without losing the login options', async t => {
+test('Resend and retry deadlines survive reload without losing the registration redirect', async t => {
   const { routeTree } = await vite.ssrLoadModule('/src/routeTree.gen.ts')
   const { otpPage } = await vite.ssrLoadModule('/src/features/auth/utils.ts')
   const { VerifyOtp } = await vite.ssrLoadModule('/src/features/auth/verify-otp/index.tsx')
@@ -514,14 +520,14 @@ test('Resend and retry deadlines survive reload without losing the login options
   auth().reset()
   let now = Date.now()
   t.mock.method(Date, 'now', () => now)
-  const challenge = { requestId: 'request', purpose: 'login', expiresIn: 300 }
+  const challenge = { requestId: 'request', purpose: 'register', expiresIn: 300 }
   for (const resendAfter of [60, 23]) {
-    const page = otpPage({ ...challenge, resendAfter }, 'intern@example.test', '/dashboard', true)
+    const page = otpPage({ ...challenge, resendAfter }, 'intern@example.test', '/dashboard')
     assert.equal(page.replace, true)
     const location = router.buildLocation(page)
     now += 4100
     const { otp } = Route.options.beforeLoad({ search: page.search, location })
-    assert.equal(otp.rememberMe, true)
+    assert.equal(otp.purpose, 'register')
     assert.equal(otp.requestId, challenge.requestId)
     assert.equal(location.search.redirect, '/dashboard')
     const html = renderToStaticMarkup(createElement(

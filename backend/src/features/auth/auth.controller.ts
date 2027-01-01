@@ -149,7 +149,6 @@ export class AuthController {
     checkLimit(response, this.limiter.consume(ip, input.email), 'thử đăng nhập')
 
     const result = await this.auth.login(input)
-    if ('otpRequired' in result) return result
     this.limiter.resetEmail(input.email)
     return sendSession(response, result)
   }
@@ -170,16 +169,13 @@ export class AuthController {
   @UseGuards(OriginGuard)
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
-  async verifyOtp(
+  verifyOtp(
     @Body() input: VerifyOtpDto,
     @Ip() ip: string,
     @Res({ passthrough: true }) response: ServerResponse,
   ) {
     checkLimit(response, this.otpLimiter.consume(ip), 'xác thực OTP')
-    const result = await this.auth.verifyOtp(input)
-    if (!('accessToken' in result)) return result
-    this.limiter.resetEmail(input.email)
-    return sendSession(response, result)
+    return this.auth.verifyOtp(input)
   }
 
   @Post('refresh-token')

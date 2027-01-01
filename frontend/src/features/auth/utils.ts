@@ -44,7 +44,6 @@ declare module '@tanstack/react-router' {
   interface HistoryState {
     resetVerified?: boolean
     otp?: OtpRequest & {
-      rememberMe: boolean
       resendAt: number
       expiresIn: number
     }
@@ -57,8 +56,7 @@ export function otpPage(
     'requestId' | 'purpose' | 'resendAfter' | 'expiresIn'
   >,
   email: string,
-  redirect?: string,
-  rememberMe = false
+  redirect?: string
 ) {
   const { requestId, purpose, resendAfter, expiresIn } = challenge
   return {
@@ -69,7 +67,6 @@ export function otpPage(
         email,
         requestId,
         purpose,
-        rememberMe,
         expiresIn,
         resendAt: Date.now() + resendAfter * 1000,
       },

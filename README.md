@@ -77,14 +77,13 @@ Giữ thông tin đăng nhập MySQL trong `.env` ở thư mục gốc và trán
 ### Cấu hình email Edunera
 
 1. Xác minh tên miền với MailerSend, tạo API token cho phép gửi thư và điền ba biến `MAILERSEND_API_KEY`, `MAILERSEND_FROM_EMAIL`, `MAILERSEND_FROM_NAME` ở thư mục gốc. Cấu hình cũ `SMTP_*` không còn dùng trên backend chính.
-2. Tạo `OTP_SECRET` riêng, chạy `npm run migration:run -w backend` và khởi động lại backend. Thiếu cấu hình sẽ chặn các luồng cần OTP. Admin, HR và Mentor vẫn đăng nhập bằng mật khẩu.
+2. Tạo `OTP_SECRET` riêng, chạy `npm run migration:run -w backend` và khởi động lại backend. Đăng ký và khôi phục mật khẩu cần OTP qua email. Mọi vai trò đều có thể đăng nhập khi dịch vụ email chưa được cấu hình.
 3. Mặc định [MailService](backend/src/features/mail/mail.service.ts) dùng [mẫu Edunera](backend/src/features/mail/mail.templates.ts) có HTML và văn bản thuần. Đặt `FRONTEND_ORIGIN` thành origin HTTPS công khai của web để tải logo. Khi ảnh bị chặn, tên Edunera vẫn hiển thị.
 4. Muốn dùng mẫu trên MailerSend, tạo cả bản HTML và văn bản thuần trên dashboard, xuất bản rồi đặt ID vào biến tương ứng bên dưới. Provider gửi `template_id` và `personalization` theo [Email API của MailerSend](https://developers.mailersend.com/api/v1/email). Mỗi biến có thể cấu hình riêng.
 
 | Mẫu | Biến ID | Dữ liệu động |
 |---|---|---|
 | OTP đăng ký | `MAILERSEND_TEMPLATE_REGISTER_OTP` | `{{code}}`, `{{minutes}}` |
-| OTP đăng nhập | `MAILERSEND_TEMPLATE_LOGIN_OTP` | `{{code}}`, `{{minutes}}` |
 | OTP khôi phục | `MAILERSEND_TEMPLATE_RECOVERY_OTP` | `{{code}}`, `{{minutes}}` |
 | Đăng ký thành công | `MAILERSEND_TEMPLATE_REGISTER_SUCCESS` | `{{fullName}}` |
 | Đặt lại mật khẩu thành công | `MAILERSEND_TEMPLATE_RESET_SUCCESS` | `{{fullName}}` |
@@ -228,15 +227,14 @@ Dùng `authClient` với `withCredentials: true`, JSON, không gửi Bearer. Tr�
 | Bắt đầu bằng POST | Body | Phản hồi HTTP 200 |
 |---|---|---|
 | `/api/auth/register` | Bảy trường ở mục Đăng ký thực tập sinh | Yêu cầu OTP `register` |
-| `/api/auth/login` | `email`, `password`, `rememberMe?` kiểu boolean | Thực tập sinh nhận yêu cầu OTP `login` sau khi đúng mật khẩu. Ba vai trò khác nhận phiên ngay. |
 | `/api/auth/forgot-password` | `email` | Yêu cầu OTP `forgot-password` cho mọi email hợp lệ về định dạng |
 
-Ví dụ phản hồi yêu cầu OTP. Frontend kiểm tra `otpRequired` trước khi lưu phiên. Ở bước này API không cấp JWT và không đặt cookie.
+Chỉ `register` và `forgot-password` là mục đích OTP hợp lệ. API gửi lại và xác thực mã trả HTTP 400 cho các mục đích khác. Khi yêu cầu OTP đăng ký như ví dụ dưới đây, API chưa tạo tài khoản, cấp JWT hay đặt cookie.
 
 ```json
 {
   "otpRequired": true,
-  "purpose": "login",
+  "purpose": "register",
   "requestId": "57db71de-b4c4-4e73-8f15-eb68d5b0db5e",
   "expiresIn": 300,
   "resendAfter": 60,
@@ -245,7 +243,7 @@ Ví dụ phản hồi yêu cầu OTP. Frontend kiểm tra `otpRequired` trước
 ```
 
 - `POST /api/auth/otp/send` nhận `{ email, purpose, requestId }` của yêu cầu đang chờ. Trả cùng cấu trúc trên, giữ `requestId` và vô hiệu mã trước. Được gửi lại tối đa 3 lần trong một yêu cầu.
-- Khi còn yêu cầu đang chờ, chờ 60 giây từ lần cấp mã gần nhất cho cùng email và mục đích, kể cả khi bắt đầu lại. Sau khi xác thực thành công, yêu cầu đã đóng nên lần đăng nhập hoặc khôi phục mới không phải chờ hết 60 giây. Giới hạn theo email và IP vẫn áp dụng.
+- Khi còn yêu cầu đang chờ, chờ 60 giây từ lần cấp mã gần nhất cho cùng email và mục đích, kể cả khi bắt đầu lại. Sau khi xác thực thành công, yêu cầu đã đóng nên lần khôi phục mới không phải chờ hết 60 giây. Giới hạn theo email và IP vẫn áp dụng.
 - Khi nhận `resendAfter` hoặc `retryAfter` từ thao tác gửi lại, frontend cập nhật mốc `resendAt` trong trạng thái điều hướng. Tải lại trang chỉ đếm phần thời gian còn lại.
 - `POST /api/auth/otp/verify` nhận thêm `code` dạng chuỗi 6 chữ số, giữ số 0 đầu. Mỗi mã có hạn 5 phút. Nhập sai tối đa 5 lần cho cả yêu cầu, kể cả khi gửi lại. Sau khi thành công, không thể dùng lại mã hoặc yêu cầu. Bắt đầu lại sẽ thay thế yêu cầu cũ.
 - Khi hết thời gian hoặc hết lượt, quay về form tương ứng. Gửi lại và xác thực dùng chung giới hạn 30 lần/IP/phút trên mỗi tiến trình.
@@ -253,7 +251,7 @@ Ví dụ phản hồi yêu cầu OTP. Frontend kiểm tra `otpRequired` trước
 ```json
 {
   "email": "intern@example.test",
-  "purpose": "login",
+  "purpose": "register",
   "requestId": "57db71de-b4c4-4e73-8f15-eb68d5b0db5e",
   "code": "012345"
 }
@@ -262,7 +260,6 @@ Ví dụ phản hồi yêu cầu OTP. Frontend kiểm tra `otpRequired` trước
 | Mục đích | Kết quả xác thực HTTP 200 | Xử lý trên web |
 |---|---|---|
 | `register` | `{"message":"Đăng ký thành công."}` | Tài khoản đã được tạo, chuyển sang đăng nhập. |
-| `login` | `{ accessToken, user }` và cookie HttpOnly như mục Đăng nhập | Cập nhật auth store, giữ lựa chọn `rememberMe` ban đầu và chuyển hướng nội bộ. |
 | `forgot-password` | `{ token, expiresIn: 900 }` | Hiển thị form đặt lại mật khẩu. Giữ token trong bộ nhớ, không đưa vào URL hoặc bộ nhớ lâu dài. |
 
 Lỗi OTP có dạng `{ statusCode, code, message, retryAfter? }`. Các khoảng thời gian trả về tính bằng giây.
@@ -276,7 +273,7 @@ Lỗi OTP có dạng `{ statusCode, code, message, retryAfter? }`. Các khoảng
 | 429 | `OTP_ATTEMPTS_EXCEEDED` | Hết lượt nhập mã, bắt đầu yêu cầu mới. |
 | 429 | `OTP_RESEND_LIMIT` | Hết lượt gửi lại. Dùng mã mới nhất nếu còn hạn hoặc bắt đầu lại. |
 | 429 | `RATE_LIMITED` | Đợi theo header `Retry-After` hoặc trường `retryAfter`. |
-| 503 | `MAIL_UNAVAILABLE` | Kiểm tra dịch vụ gửi thư. Nếu lỗi khi gửi mã đăng ký hoặc đăng nhập đã cấp, mã bị vô hiệu và `retryAfter` cho biết số giây còn phải chờ trước khi thử lại. Lỗi cấu hình trước khi cấp mã không tạo thời gian chờ mới. |
+| 503 | `MAIL_UNAVAILABLE` | Kiểm tra dịch vụ gửi thư. Nếu gửi mã đăng ký thất bại, mã bị vô hiệu và `retryAfter` cho biết số giây còn phải chờ trước khi thử lại. Lỗi cấu hình trước khi cấp mã không tạo thời gian chờ mới. |
 | 503 | `OTP_UNAVAILABLE` | Kiểm tra cấu hình khóa OTP. Không có phiên mới. |
 
 Các lỗi HTTP hiện có vẫn dùng `statusCode` và `message`. Lỗi DTO trả 400 với mảng thông báo. Thông tin đăng nhập thay đổi có thể trả 401, origin hoặc vai trò không hợp lệ trả 403.
@@ -289,7 +286,6 @@ Frontend kiểm tra hai lần nhập mật khẩu mới trùng nhau rồi gọi 
 
 - Thành công trả HTTP 200 với `{"message":"Đổi mật khẩu thành công."}`. Backend giữ phiên xác định bởi Access Token, thu hồi các phiên khác của cùng tài khoản và hủy OTP cùng token khôi phục chưa dùng trong cùng giao dịch. Hệ thống gửi email thông báo sau khi lưu.
 - Nếu một tab khác đã đăng nhập lại cùng tài khoản, backend cấp lại cookie HttpOnly cho phiên gửi yêu cầu, giữ hạn phiên và trả thêm `rememberMe` để web đồng bộ `ims_session` theo lựa chọn ghi nhớ gần nhất trên trình duyệt. Cookie thuộc tài khoản khác hoặc phiên thay thế không còn hợp lệ sẽ khiến API trả HTTP 409 và yêu cầu tải lại trang. Mật khẩu vẫn giữ nguyên.
-- Khi tạo OTP đăng nhập cho thực tập sinh, backend kiểm tra lại phiên bản mật khẩu ngay trong giao dịch. Mã gắn với mật khẩu cũ không làm người dùng phải đợi 60 giây khi đăng nhập bằng mật khẩu mới.
 - Sai mật khẩu hiện tại trả HTTP 400 với mã `CURRENT_PASSWORD_INVALID`. Dùng lại mật khẩu hiện tại trả HTTP 400 với mã `PASSWORD_UNCHANGED`. Cả hai trường hợp đều giữ nguyên phiên đăng nhập.
 - Giới hạn riêng 5 yêu cầu mỗi tài khoản và 30 yêu cầu mỗi IP trong một phút. Khi vượt giới hạn, API trả HTTP 429 kèm `Retry-After`.
 
@@ -302,7 +298,9 @@ Frontend kiểm tra hai lần nhập mật khẩu mới trùng nhau rồi gọi 
 
 ### Đăng nhập
 
-`POST /api/auth/login` nhận JSON gồm `email` và `password`. Tài khoản cũ có thể đăng nhập với mật khẩu từ 6 ký tự đến 72 byte UTF-8, có ít nhất một ký tự khác khoảng trắng. API phân biệt dấu trong email và bỏ qua khác biệt chữ hoa, chữ thường.
+`POST /api/auth/login` nhận JSON gồm `email`, `password` và tùy chọn `rememberMe` kiểu boolean. Mọi vai trò, kể cả thực tập sinh, đều đăng nhập bằng email và mật khẩu, không cần OTP. Backend kiểm tra lại tài khoản, mật khẩu và vai trò trong giao dịch trước khi tạo phiên.
+
+Tài khoản cũ có thể đăng nhập với mật khẩu từ 6 ký tự đến 72 byte UTF-8, có ít nhất một ký tự khác khoảng trắng. API phân biệt dấu trong email và bỏ qua khác biệt chữ hoa, chữ thường.
 
 Frontend chỉ giữ Access Token trong bộ nhớ của tab. Cookie `ims_session` lưu mã phiên và tùy chọn ghi nhớ để nhận diện phiên khi tải lại trang. Cookie này dùng `SameSite=Lax`, bật `Secure` trên HTTPS và ở bản build production. Khi nâng cấp, ứng dụng xóa cookie chứa Access Token cũ. Mã phiên riêng lẻ không thể dùng để đăng nhập.
 
@@ -330,8 +328,7 @@ Ví dụ dưới đây là phản hồi HTTP 200 khi đăng nhập từ web bằ
 | 400 | Dữ liệu sai định dạng, thiếu hoặc thừa trường. |
 | 401 | Email hoặc mật khẩu không chính xác. |
 | 403 | Origin không hợp lệ, tài khoản bị khóa hoặc chưa được cấp vai trò hợp lệ. |
-| 429 | Vượt giới hạn đăng nhập hoặc còn yêu cầu OTP đang chờ. Đọc `retryAfter` trong phản hồi. Lỗi `RATE_LIMITED` còn có header `Retry-After`. |
-| 503 | Không thể cấp hoặc gửi OTP đăng nhập cho thực tập sinh. Xem bảng lỗi OTP. |
+| 429 | Vượt giới hạn đăng nhập. Đọc `retryAfter` trong phản hồi. Lỗi `RATE_LIMITED` còn có header `Retry-After`. |
 
 API đếm các yêu cầu vượt qua kiểm tra DTO trong từng khoảng 60 giây tính từ lần thử đầu tiên. Mỗi email được thử tối đa 5 lần. Đăng nhập thành công đặt lại bộ đếm của email. Mỗi IP được gửi tối đa 30 yêu cầu trong 60 giây, kể cả khi đăng nhập thành công.
 

@@ -13,7 +13,6 @@ import { AuthLayout } from '../auth-layout'
 import { UserAuthForm } from './components/user-auth-form'
 
 export interface VerifyOtpProps extends OtpRequest {
-  rememberMe: boolean
   expiresIn: number
   resendAt: number
   redirectTo?: string
@@ -22,13 +21,11 @@ export interface VerifyOtpProps extends OtpRequest {
 
 const PURPOSE_LABELS: Record<OtpPurpose, string> = {
   register: 'đăng ký tài khoản',
-  login: 'đăng nhập',
   'forgot-password': 'đặt lại mật khẩu',
 }
 
 const START_PAGES = {
   register: '/sign-up',
-  login: '/sign-in',
   'forgot-password': '/forgot-password',
 } as const
 

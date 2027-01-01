@@ -22,7 +22,6 @@ const COOLDOWN_SECONDS = 60
 
 type NewOtp =
   | { purpose: 'register'; email: string; registration: NonNullable<Otp['registration']> }
-  | { purpose: 'login'; email: string; accountId: number; passwordVersion: string; rememberMe?: boolean }
   | { purpose: 'forgot-password'; email: string; accountId: number | null; passwordVersion: string | null }
 
 function invalidOtp() {
@@ -87,24 +86,15 @@ export class OtpService {
     return otp
   }
 
-  private async startRequest(
-    manager: EntityManager,
-    input: NewOtp,
-    validate?: (manager: EntityManager) => Promise<void>,
-  ) {
+  private async startRequest(manager: EntityManager, input: NewOtp) {
     const repository = manager.getRepository(Otp)
     const emailKey = loginEmailKey(input.email)
     const current = await repository.findOne({
       where: { emailKey, purpose: input.purpose },
       lock: { mode: 'pessimistic_write' },
     })
-    // Lock OTP before account, just like verification and password changes.
-    await validate?.(manager)
     if (current) {
-      // A code for a previous password must not delay a fresh, verified login.
-      if (input.purpose !== 'login' || current.passwordVersion === input.passwordVersion) {
-        this.checkCooldown(current.sentAt)
-      }
+      this.checkCooldown(current.sentAt)
       await repository.delete({ requestId: current.requestId })
     }
     return repository.create({
@@ -113,7 +103,7 @@ export class OtpService {
     })
   }
 
-  async issue(input: NewOtp | ResendOtpDto, validate?: (manager: EntityManager) => Promise<void>) {
+  async issue(input: NewOtp | ResendOtpDto) {
     this.mail.ensureConfigured()
     // Purge expired challenges, including unfinished registration data.
     await this.otps.delete({ expiresAt: LessThanOrEqual(new Date(Date.now())) })
@@ -122,7 +112,7 @@ export class OtpService {
       const resend = 'requestId' in input
       const otp = resend
         ? await this.lockRequest(manager, input)
-        : await this.startRequest(manager, input, validate)
+        : await this.startRequest(manager, input)
       if (resend) {
         if (otp.resends >= MAX_RESENDS) {
           throw limited('OTP_RESEND_LIMIT', 'Đã hết lượt gửi lại mã. Vui lòng bắt đầu lại.')
@@ -203,7 +193,7 @@ export class OtpService {
         await repository.update({ requestId: otp.requestId }, { attempts: otp.attempts + 1 })
         return { failed: true as const, attempts: otp.attempts + 1 }
       }
-      // Consumption and the account/session/reset write commit together.
+      // Consumption and the account or reset write commit together.
       await repository.delete({ requestId: otp.requestId })
       return { failed: false as const, value: await complete(otp, manager) }
     })

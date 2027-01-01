@@ -109,12 +109,10 @@ export class AuthService {
     const result = await this.otp.verify(input, async (otp, manager) => {
       if (otp.purpose === 'register') return this.completeRegistration(otp, manager)
 
-      if (!otp.accountId || !otp.passwordVersion) throw new UnauthorizedException()
-      const account = await this.currentAccount(manager, otp.accountId, otp.email, otp.passwordVersion)
-      if (otp.purpose === 'login') {
-        if (getActiveRole(account) !== 'THUC_TAP_SINH') throw new UnauthorizedException()
-        return this.createSession(manager, account, otp.rememberMe)
+      if (otp.purpose !== 'forgot-password' || !otp.accountId || !otp.passwordVersion) {
+        throw new UnauthorizedException()
       }
+      const account = await this.currentAccount(manager, otp.accountId, otp.email, otp.passwordVersion)
 
       const token = randomBytes(32).toString('hex')
       const resets = manager.getRepository(PasswordReset)
@@ -286,20 +284,11 @@ export class AuthService {
       throw new UnauthorizedException('Email hoặc mật khẩu không chính xác.')
     }
 
+    const role = getActiveRole(account)
     const passwordVersion = hashToken(passwordHash)
-    if (getActiveRole(account) === 'THUC_TAP_SINH') {
-      return this.otp.issue({
-        purpose: 'login', email: account.email, accountId: account.id, passwordVersion, rememberMe,
-      }, async manager => {
-        const current = await this.currentAccount(manager, account.id, account.email, passwordVersion)
-        if (getActiveRole(current) !== 'THUC_TAP_SINH') throw new UnauthorizedException()
-      })
-    }
-
     return this.sessions.manager.transaction(async manager => {
       const current = await this.currentAccount(manager, account.id, account.email, passwordVersion)
-      // A role change during bcrypt must not bypass mandatory OTP.
-      if (getActiveRole(current) === 'THUC_TAP_SINH') throw new UnauthorizedException()
+      if (getActiveRole(current) !== role) throw new UnauthorizedException()
       return this.createSession(manager, current, rememberMe)
     })
   }
