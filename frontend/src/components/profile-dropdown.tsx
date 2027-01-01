@@ -3,7 +3,6 @@ import { Link } from '@tanstack/react-router'
 import { ChevronsUpDown } from 'lucide-react'
 import { ConfigDrawer } from '@/components/config-drawer'
 import { SignOutDialog } from '@/components/sign-out-dialog'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -14,7 +13,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { getProfileInitials, useMyProfile } from '@/features/profile/api'
+import { useMyProfile } from '@/features/profile/api'
+import { MyAvatar } from '@/features/profile/components/my-avatar'
 import useDialogState from '@/hooks/use-dialog-state'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
@@ -32,7 +32,6 @@ export function ProfileDropdown({ variant = 'compact' }: ProfileDropdownProps) {
 
   const displayName = profile?.fullName || authEmail || 'Tài khoản'
   const displayEmail = profile?.email || authEmail
-  const initials = getProfileInitials(profile?.fullName || authEmail)
 
   return (
     <>
@@ -47,11 +46,11 @@ export function ProfileDropdown({ variant = 'compact' }: ProfileDropdownProps) {
                 isLanding && 'max-w-72 min-w-0 shrink'
               )}
             >
-              <Avatar className='h-8 w-8 rounded-lg'>
-                <AvatarFallback className='rounded-lg bg-brand/15 font-semibold text-brand-strong'>
-                  {initials}
-                </AvatarFallback>
-              </Avatar>
+              <MyAvatar
+                profile={profile}
+                fallbackName={authEmail}
+                variant='expanded'
+              />
               <div
                 className={cn(
                   'min-w-0 flex-col leading-tight',
@@ -68,12 +67,16 @@ export function ProfileDropdown({ variant = 'compact' }: ProfileDropdownProps) {
               <ChevronsUpDown className='hidden size-4 text-muted-foreground sm:block' />
             </Button>
           ) : (
-            <Button variant='ghost' className='relative h-8 w-8 rounded-full'>
-              <Avatar className='h-8 w-8'>
-                <AvatarFallback className='bg-brand/15 font-semibold text-brand-strong'>
-                  {initials}
-                </AvatarFallback>
-              </Avatar>
+            <Button
+              variant='ghost'
+              aria-label={`Menu tài khoản của ${displayName}`}
+              className='relative h-8 w-8 rounded-full'
+            >
+              <MyAvatar
+                profile={profile}
+                fallbackName={authEmail}
+                variant='compact'
+              />
             </Button>
           )}
         </DropdownMenuTrigger>

@@ -7,7 +7,6 @@ import {
   UserRound,
 } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -29,9 +28,10 @@ import {
   formatProfileDate,
   formatProfilePeriod,
   formatStatusLabel,
-  getProfileInitials,
   useMyProfile,
 } from '../api'
+import { AvatarUploadDialog } from './avatar-upload-dialog'
+import { MyAvatar } from './my-avatar'
 
 function displayValue(value: string | number | null | undefined): string {
   if (value === null || value === undefined || value === '') {
@@ -133,7 +133,6 @@ export function PersonalInfoSection() {
   const isIntern = profile.role.includes('THUC_TAP_SINH')
   const isMentor = profile.role.includes('MENTOR')
   const roleLabel = role ? ROLE_LABELS[role] : profile.role.join(', ')
-  const initials = getProfileInitials(profile.fullName)
   const latestInternship = profile.internships?.[0] ?? null
 
   return (
@@ -147,15 +146,11 @@ export function PersonalInfoSection() {
 
       <CardContent className='space-y-6'>
         {/* Avatar & role summary */}
-        <div className='flex flex-col gap-4 sm:flex-row sm:items-center'>
-          <Avatar className='size-16 shrink-0 border-2 border-brand/25'>
-            <AvatarFallback className='bg-brand/15 text-lg font-bold text-brand-strong'>
-              {initials}
-            </AvatarFallback>
-          </Avatar>
-          <div className='min-w-0 space-y-1.5'>
+        <div className='flex flex-wrap items-center gap-4'>
+          <MyAvatar profile={profile} />
+          <div className='min-w-0 flex-1 basis-44 space-y-1.5'>
             <div className='flex flex-wrap items-center gap-2'>
-              <h2 className='text-lg font-semibold text-foreground'>
+              <h2 className='text-lg font-semibold wrap-anywhere text-foreground'>
                 {profile.fullName}
               </h2>
               <Badge
@@ -169,6 +164,7 @@ export function PersonalInfoSection() {
               {profile.email}
             </p>
           </div>
+          <AvatarUploadDialog key={profile.accountNo} profile={profile} />
         </div>
 
         <Separator />

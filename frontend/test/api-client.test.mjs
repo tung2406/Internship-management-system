@@ -478,6 +478,69 @@ test('Password recovery posts only the expected fields without a Bearer token', 
   ])
 })
 
+test('Profile avatar accepts matching image types and inclusive file and pixel limits', async () => {
+  const { avatarFileSchema, validAvatarDimensions } = await vite.ssrLoadModule(
+    '/src/features/profile/avatar-validation.ts'
+  )
+  const limit = 2 * 1024 * 1024
+  const valid = (name, type, size = 1) =>
+    avatarFileSchema.safeParse(new File([new Uint8Array(size)], name, { type })).success
+  assert.ok(valid('photo.JPG', 'image/jpeg', limit))
+  assert.ok(valid('photo.jpeg', 'image/jpeg'))
+  assert.ok(valid('photo.png', 'image/png'))
+  assert.ok(valid('photo.webp', 'image/webp'))
+  assert.ok(!valid('photo.jpg', 'image/png'))
+  assert.ok(!valid('photo.gif', 'image/gif'))
+  assert.ok(!valid('photo.png', 'image/png', 0))
+  assert.ok(!valid('photo.png', 'image/png', limit + 1))
+  assert.ok(validAvatarDimensions(128, 2048))
+  assert.ok(validAvatarDimensions(2048, 128))
+  for (const edge of [127, 2049]) {
+    assert.ok(!validAvatarDimensions(256, edge))
+    assert.ok(!validAvatarDimensions(edge, 256))
+  }
+})
+
+test('Avatar upload sends only the avatar file with the session token', async () => {
+  const { uploadMyAvatar } = await vite.ssrLoadModule('/src/features/profile/api.ts')
+  const file = new File(['test'], 'me.png', { type: 'image/png' })
+  auth().setAccessToken(renewed)
+  respond = async config => {
+    assert.equal(config.url, '/profile/me/avatar')
+    assert.equal(config.method, 'post')
+    assert.equal(config.headers.Authorization, `Bearer ${renewed}`)
+    assert.ok(config.data instanceof FormData)
+    assert.deepEqual([...config.data.keys()], ['avatar'])
+    assert.equal(config.data.get('avatar').name, file.name)
+    return { data: { hasAvatar: true } }
+  }
+  assert.deepEqual(await uploadMyAvatar(file), { hasAvatar: true })
+})
+
+test('Binary avatar requests can renew an expired session on a JSON response', async () => {
+  const { getMyAvatar } = await vite.ssrLoadModule('/src/features/profile/api.ts')
+  const bytes = new Uint8Array([1, 2, 3])
+  respond = async config => {
+    if (config.url === '/auth/refresh-token')
+      return { data: { accessToken: renewed, user } }
+    assert.equal(config.url, '/profile/me/avatar')
+    assert.equal(config.method, 'get')
+    assert.equal(config.responseType, 'arraybuffer')
+    if (config.headers.Authorization === `Bearer ${expired}`) {
+      throw new AxiosError('Expired', undefined, config, null, {
+        status: 410,
+        headers: { 'content-type': 'application/json; charset=utf-8' },
+        data: new TextEncoder().encode('{"code":"ACCESS_TOKEN_EXPIRED"}').buffer,
+      })
+    }
+    assert.equal(config.headers.Authorization, `Bearer ${renewed}`)
+    return { data: bytes.buffer, headers: { 'content-type': 'image/webp' } }
+  }
+  const avatar = await getMyAvatar()
+  assert.equal(avatar.type, 'image/webp')
+  assert.deepEqual(new Uint8Array(await avatar.arrayBuffer()), bytes)
+})
+
 test('Concurrent 410 responses share one refresh and retry with the new token', async () => {
   let refreshes = 0
   respond = async config => {

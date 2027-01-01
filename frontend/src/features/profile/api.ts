@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '@/lib/api-client'
 import type { DashboardRole } from '@/lib/auth-session'
 import { useAuthStore } from '@/stores/auth-store'
@@ -45,6 +45,7 @@ export type ProfileMentorInfo = {
 
 export type ProfileResponse = {
   accountNo: string
+  hasAvatar: boolean
   fullName: string
   email: string
   phoneNumber: string | null
@@ -58,6 +59,7 @@ export type ProfileResponse = {
 }
 
 export const profileQueryKey = ['profile', 'me'] as const
+const avatarPath = '/profile/me/avatar'
 
 export async function getMyProfile(): Promise<ProfileResponse> {
   const { data } = await apiClient.get<ProfileResponse>('/profile/me')
@@ -73,6 +75,59 @@ export function useMyProfile() {
     queryFn: getMyProfile,
     enabled: Boolean(accessToken),
     staleTime: 60_000,
+  })
+}
+
+export async function getMyAvatar(signal?: AbortSignal): Promise<Blob> {
+  const { data } = await apiClient.get<ArrayBuffer>(avatarPath, {
+    signal,
+    responseType: 'arraybuffer',
+    // The shared auth interceptor needs the JSON error code to renew expired tokens.
+    transformResponse: (body, headers) => {
+      if (
+        body instanceof ArrayBuffer &&
+        String(headers['content-type']).includes('application/json')
+      ) {
+        return JSON.parse(new TextDecoder().decode(body))
+      }
+      return body
+    },
+  })
+  return new Blob([data], { type: 'image/webp' })
+}
+
+export function useMyAvatar(profile?: ProfileResponse) {
+  return useQuery({
+    queryKey: [...profileQueryKey, profile?.accountNo, 'avatar'],
+    queryFn: ({ signal }) => getMyAvatar(signal),
+    enabled: Boolean(profile?.hasAvatar),
+    staleTime: 60_000,
+    retry: false,
+  })
+}
+
+export async function uploadMyAvatar(file: File) {
+  const form = new FormData()
+  form.append('avatar', file)
+  const { data } = await apiClient.post<{ hasAvatar: true }>(avatarPath, form, {
+    headers: { 'Content-Type': undefined },
+    timeout: 30_000,
+  })
+  return data
+}
+
+export function useUploadMyAvatar(accountNo: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: uploadMyAvatar,
+    onSuccess: async ({ hasAvatar }) => {
+      const queryKey = [...profileQueryKey, accountNo]
+      await client.cancelQueries({ queryKey })
+      client.setQueryData<ProfileResponse>(queryKey, profile =>
+        profile ? { ...profile, hasAvatar } : profile
+      )
+      void client.invalidateQueries({ queryKey })
+    },
   })
 }
 
@@ -110,7 +165,9 @@ export function formatProfilePeriod(
   return `${formatProfileDate(startDate)} – ${formatProfileDate(endDate)}`
 }
 
-export function getProfileInitials(fullName: string | null | undefined): string {
+export function getProfileInitials(
+  fullName: string | null | undefined
+): string {
   if (!fullName) return 'U'
   const parts = fullName.trim().split(/\s+/).filter(Boolean)
   if (parts.length === 0) return 'U'

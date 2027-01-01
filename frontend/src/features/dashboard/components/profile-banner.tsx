@@ -1,15 +1,14 @@
 import { Link } from '@tanstack/react-router'
 import { Building2, Calendar, Mail, UserRound } from 'lucide-react'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import {
   ROLE_LABELS,
   formatProfilePeriod,
-  getProfileInitials,
   useMyProfile,
 } from '@/features/profile/api'
+import { MyAvatar } from '@/features/profile/components/my-avatar'
 import { useAuthStore, useDashboardRole } from '@/stores/auth-store'
 
 export function ProfileBanner() {
@@ -35,11 +34,7 @@ export function ProfileBanner() {
     >
       <CardContent className='flex flex-col justify-between gap-4 p-6 sm:flex-row sm:items-center'>
         <div className='flex flex-col gap-4 sm:flex-row sm:items-center'>
-          <Avatar className='size-16 shrink-0 border-2 border-brand/25'>
-            <AvatarFallback className='bg-brand/15 text-lg font-bold text-brand-strong'>
-              {getProfileInitials(displayName)}
-            </AvatarFallback>
-          </Avatar>
+          <MyAvatar profile={profile} fallbackName={displayName} />
 
           <div className='min-w-0 space-y-2'>
             <div className='flex flex-wrap items-center gap-2'>
