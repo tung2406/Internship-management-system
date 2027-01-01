@@ -8,6 +8,9 @@ export enum AccountStatus {
 
 @Entity('tai_khoan')
 export class Account {
+  @Column({ name: 'avt_url', type: 'varchar', length: 255, nullable: true, select: false })
+  avatarFileName!: string | null
+
   @PrimaryGeneratedColumn()
   id!: number
 

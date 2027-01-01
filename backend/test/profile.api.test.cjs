@@ -9,6 +9,7 @@ const { JwtAuthGuard } = require('../dist/features/auth/guards/jwt-auth.guard.js
 const { JwtStrategy } = require('../dist/features/auth/jwt.strategy.js')
 const { ProfileController } = require('../dist/features/profile/profile.controller.js')
 const { ProfileService } = require('../dist/features/profile/profile.service.js')
+const { AvatarService } = require('../dist/features/accounts/avatar/avatar.service.js')
 
 const userByToken = {
   intern: {
@@ -64,6 +65,7 @@ class ProfileApiTestModule {}
 Module({
   controllers: [ProfileController],
   providers: [
+    { provide: AvatarService, useValue: {} },
     ProfileService,
     JwtAuthGuard,
     { provide: getRepositoryToken(Account), useValue: accountRepository },
@@ -83,6 +85,7 @@ beforeEach(async () => {
     dateOfBirth: '2004-02-29',
     gender: 'NAM',
     identityNumber: '012345678901',
+    avatarFileName: null,
   }]
   internRows = [{
     studentCode: 'SV001',
@@ -158,6 +161,8 @@ test('GET /api/profile/me returns intern education and all internship relations 
   assert.deepEqual(profile.role, ['THUC_TAP_SINH'])
   assert.equal(profile.identityNumber, '0123****8901')
   assert.equal(profile.passwordHash, undefined)
+  assert.equal(profile.hasAvatar, false)
+  assert.equal(profile.avatarFileName, undefined)
   assert.deepEqual(profile.intern, {
     studentCode: 'SV001',
     university: { id: 3, code: 'UNI', name: 'Đại học Ví dụ' },
@@ -219,12 +224,17 @@ test('GET /api/profile/me returns empty role-specific data when an account has n
 })
 
 test('GET /api/profile/me returns common data only for HR and admin accounts', async () => {
+  profileRows[0].avatarFileName = 'private.webp'
   for (const token of ['hr', 'admin']) {
     queries = []
     const response = await getProfile(token)
     assert.equal(response.status, 200)
     const profile = await response.json()
     assert.deepEqual(profile.role, userByToken[token].role)
+    assert.equal(profile.hasAvatar, true)
+    assert.equal(profile.avatarFileName, undefined)
+    assert.equal(profile.avt_url, undefined)
+    assert.doesNotMatch(JSON.stringify(profile), /private\.webp/)
     assert.equal(profile.intern, undefined)
     assert.equal(profile.mentor, undefined)
     assert.equal(queries.length, 1)

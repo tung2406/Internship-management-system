@@ -86,6 +86,7 @@ function service(items, counts) {
 test('account list returns only public fields and masks long, short and absent identity numbers', async () => {
   const rows = [row.identityNumber, '12345678', null].map((identityNumber, id) => ({
     ...row, id: id + 1, identityNumber, passwordHash: 'hidden', phoneNumber: 'hidden',
+    avatarFileName: 'private.webp', hasAvatar: true, avt_url: 'private.webp',
   }))
   const result = await service(rows, [{ role: 'HR', status: 'KHOA', count: '3' }]).list(await parse({}))
   assert.deepEqual(result, {

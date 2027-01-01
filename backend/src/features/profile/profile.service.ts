@@ -6,6 +6,7 @@ import type { AuthUser } from '../auth/auth-user'
 import { Account } from '../accounts/entities/account.entity'
 
 interface AccountProfileRow {
+  avatarFileName: string | null
   accountNo: number
   fullName: string
   email: string
@@ -66,7 +67,8 @@ export class ProfileService {
           tai_khoan.so_dien_thoai AS phoneNumber,
           DATE_FORMAT(tai_khoan.ngay_sinh, '%Y-%m-%d') AS dateOfBirth,
           tai_khoan.gioi_tinh AS gender,
-          tai_khoan.so_can_cuoc AS identityNumber
+          tai_khoan.so_can_cuoc AS identityNumber,
+          tai_khoan.avt_url AS avatarFileName
         FROM tai_khoan
         WHERE tai_khoan.id = ?
       `,
@@ -83,6 +85,7 @@ export class ProfileService {
       gender: account.gender,
       identityNumber: maskIdentityNumber(account.identityNumber),
       role: user.role,
+      hasAvatar: Boolean(account.avatarFileName),
     }
 
     if (user.role.includes('THUC_TAP_SINH')) {
