@@ -23,8 +23,8 @@ import {
 } from '@/components/ui/form'
 import { PasswordChecklist } from '@/features/auth/components/password-checklist'
 import { NEW_PASSWORD_MIN } from '@/features/auth/validation'
-import { changePasswordApi } from '@/lib/api-client'
 import { getServerErrorMessage } from '@/lib/handle-server-error'
+import { changePasswordMutation } from '../api'
 import {
   changePasswordSchema,
   type ChangePasswordFormValues,
@@ -59,8 +59,7 @@ export function ChangePasswordSection() {
   })
   const newPassword = useWatch({ control: form.control, name: 'newPassword' })
   const { mutate, isPending, reset } = useMutation({
-    mutationFn: changePasswordApi,
-    gcTime: 0,
+    ...changePasswordMutation,
     onSuccess: ({ message }) => {
       form.reset()
       toast.success(message)

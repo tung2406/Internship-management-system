@@ -19,3 +19,12 @@ export class OriginGuard implements CanActivate {
     return true
   }
 }
+
+// Password changes can also be requested by clients using only a Bearer token.
+@Injectable()
+export class CookieOriginGuard extends OriginGuard {
+  override canActivate(context: ExecutionContext) {
+    const { cookie } = context.switchToHttp().getRequest<AuthRequest>().headers
+    return !cookie || super.canActivate(context)
+  }
+}

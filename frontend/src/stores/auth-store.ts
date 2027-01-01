@@ -20,6 +20,7 @@ interface AuthState {
     sessionId: string
     rememberMe: boolean
     setAccessToken: (accessToken: string, remember?: boolean) => void
+    syncSessionHint: (sessionId: string, rememberMe: boolean) => void
     resetAccessToken: () => void
     reset: () => void
   }
@@ -95,6 +96,13 @@ export const useAuthStore = create<AuthState>()((set, get) => {
       accessToken: '',
       sessionId: session?.sessionId ?? '',
       rememberMe: session?.rememberMe ?? false,
+      syncSessionHint: (sessionId, rememberMe) => {
+        // Ignore responses that arrived after logout or a new sign-in.
+        const { auth } = get()
+        if (!sessionId || auth.sessionId !== sessionId) return
+        saveSessionHint(sessionId, rememberMe)
+        set({ auth: { ...auth, rememberMe } })
+      },
       setAccessToken: (accessToken, remember = true) => {
         const sessionId = readSessionId(accessToken)
         if (sessionId) saveSessionHint(sessionId, remember)

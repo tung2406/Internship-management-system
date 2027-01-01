@@ -87,14 +87,24 @@ export class OtpService {
     return otp
   }
 
-  private async startRequest(repository: Repository<Otp>, input: NewOtp) {
+  private async startRequest(
+    manager: EntityManager,
+    input: NewOtp,
+    validate?: (manager: EntityManager) => Promise<void>,
+  ) {
+    const repository = manager.getRepository(Otp)
     const emailKey = loginEmailKey(input.email)
     const current = await repository.findOne({
       where: { emailKey, purpose: input.purpose },
       lock: { mode: 'pessimistic_write' },
     })
+    // Lock OTP before account, just like verification and password changes.
+    await validate?.(manager)
     if (current) {
-      this.checkCooldown(current.sentAt)
+      // A code for a previous password must not delay a fresh, verified login.
+      if (input.purpose !== 'login' || current.passwordVersion === input.passwordVersion) {
+        this.checkCooldown(current.sentAt)
+      }
       await repository.delete({ requestId: current.requestId })
     }
     return repository.create({
@@ -103,7 +113,7 @@ export class OtpService {
     })
   }
 
-  async issue(input: NewOtp | ResendOtpDto) {
+  async issue(input: NewOtp | ResendOtpDto, validate?: (manager: EntityManager) => Promise<void>) {
     this.mail.ensureConfigured()
     // Purge expired challenges, including unfinished registration data.
     await this.otps.delete({ expiresAt: LessThanOrEqual(new Date(Date.now())) })
@@ -112,7 +122,7 @@ export class OtpService {
       const resend = 'requestId' in input
       const otp = resend
         ? await this.lockRequest(manager, input)
-        : await this.startRequest(repository, input)
+        : await this.startRequest(manager, input, validate)
       if (resend) {
         if (otp.resends >= MAX_RESENDS) {
           throw limited('OTP_RESEND_LIMIT', 'Đã hết lượt gửi lại mã. Vui lòng bắt đầu lại.')

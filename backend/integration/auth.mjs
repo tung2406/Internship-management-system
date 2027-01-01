@@ -10,6 +10,7 @@ import { Account } from '../dist/features/accounts/entities/account.entity.js'
 import { LoginSession } from '../dist/features/auth/entities/login-session.entity.js'
 import { PasswordReset } from '../dist/features/auth/entities/password-reset.entity.js'
 import { Otp } from '../dist/features/auth/entities/otp.entity.js'
+import { OtpService } from '../dist/features/auth/otp.service.js'
 import { LoginRateLimiter, OtpRateLimiter } from '../dist/features/auth/login-rate-limiter.js'
 import { MailerSendProvider } from '../dist/features/mail/mailersend.provider.js'
 import { Department } from '../dist/features/departments/entities/department.entity.js'
@@ -565,6 +566,83 @@ test('Profile password change keeps this session, revokes others and cancels pen
   await assert.rejects(api.verifyOtpApi(pending), { status: 400 })
   await assert.rejects(api.resetPasswordApi({ token, newPassword: randomUUID() }), { status: 400 })
   await assert.rejects(api.loginApi({ ...credentials, rememberMe: false }), { status: 401 })
+  credentials.password = newPassword
+  await login()
+})
+
+test('Changing the password in the older tab keeps that session after reload', async () => {
+  await login(false)
+  const original = auth()
+  const sessions = db.getRepository(LoginSession)
+  const before = await sessions.findOneByOrFail({ id: original.sessionId })
+  const other = await login(true)
+  const sharedCookie = refreshCookie
+  // The second login replaced both cookies, but the first tab kept its in-memory state.
+  store.setState({ auth: original })
+  const input = { currentPassword: credentials.password, newPassword: randomUUID() }
+  await assert.rejects(api.changePasswordApi({ ...input, currentPassword: randomUUID() }), { status: 400 })
+  assert.equal(refreshCookie, sharedCookie)
+  assert.equal((await me(other.accessToken)).status, 200)
+  await api.changePasswordApi(input)
+  assert.equal(auth().accessToken, original.accessToken)
+  assert.deepEqual(auth().user, original.user)
+  assert.equal((await me(original.accessToken)).status, 200)
+  assert.equal((await me(other.accessToken)).status, 401)
+  assert.equal((await refresh(sharedCookie)).status, 401)
+  await loadFrontend()
+  assert.equal(await api.restoreSession(), true)
+  assert.equal(auth().sessionId, original.sessionId)
+  assert.equal(auth().user?.accountNo, original.user.accountNo)
+  assert.equal(auth().rememberMe, true)
+  assert.equal((await api.apiClient.get('/profile/me')).data.email, credentials.email)
+  const after = await sessions.findOneByOrFail({ id: original.sessionId })
+  assert.deepEqual(after.expiresAt, before.expiresAt)
+  assert.deepEqual(redirects, [])
+})
+
+test('A stale tab cannot replace the browser session of a different account', async t => {
+  await login()
+  const original = auth()
+  await createStaff(t, 'HR')
+  const staff = auth()
+  const staffCookie = refreshCookie
+  store.setState({ auth: original })
+  await assert.rejects(api.changePasswordApi({
+    currentPassword: credentials.password, newPassword: randomUUID(),
+  }), { status: 409 })
+  assert.equal(refreshCookie, staffCookie)
+  assert.equal((await me(original.accessToken)).status, 200)
+  await loadFrontend()
+  assert.equal(await api.restoreSession(), true)
+  assert.equal(auth().sessionId, staff.sessionId)
+  assert.equal(auth().user.accountNo, staff.user.accountNo)
+  await login()
+})
+
+test('A delayed intern login cannot send a stale OTP or block the new password', async t => {
+  await login()
+  const service = app.get(OtpService)
+  const issue = service.issue.bind(service)
+  const waiting = Promise.withResolvers()
+  const resume = Promise.withResolvers()
+  const delayed = t.mock.method(service, 'issue', async (...args) => {
+    waiting.resolve()
+    await resume.promise
+    return issue(...args)
+  })
+  const oldLogin = api.loginApi({ ...credentials, rememberMe: false })
+  const newPassword = randomUUID()
+  try {
+    await waiting.promise
+    await api.changePasswordApi({ currentPassword: credentials.password, newPassword })
+  } finally {
+    delayed.mock.restore()
+    resume.resolve()
+  }
+  const mailCount = emails.length
+  await assert.rejects(oldLogin, { status: 401 })
+  assert.equal(emails.length, mailCount)
+  assert.equal(await db.getRepository(Otp).countBy({ email: credentials.email, purpose: 'login' }), 0)
   credentials.password = newPassword
   await login()
 })

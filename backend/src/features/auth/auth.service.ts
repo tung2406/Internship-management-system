@@ -43,6 +43,7 @@ const PASSWORD_UNCHANGED = {
   code: 'PASSWORD_UNCHANGED',
   message: 'Mật khẩu mới phải khác mật khẩu hiện tại.',
 }
+const BROWSER_SESSION_CHANGED = 'Phiên đăng nhập trên trình duyệt đã thay đổi. Vui lòng tải lại trang.'
 
 function hashToken(token: string) {
   return createHash('sha256').update(token).digest('hex')
@@ -166,7 +167,17 @@ export class AuthService {
     return !!changed.affected
   }
 
-  async changePassword(accountId: number, sessionId: string, input: ChangePasswordDto) {
+  private async browserSession(token: string, accountId: number) {
+    const payload = await this.strategy.verifyToken(token, 'refresh').catch(error => {
+      if (error instanceof UnauthorizedException) throw new ConflictException(BROWSER_SESSION_CHANGED)
+      throw error
+    })
+    if (Number(payload.sub) !== accountId) throw new ConflictException(BROWSER_SESSION_CHANGED)
+    return payload
+  }
+
+  async changePassword(accountId: number, sessionId: string, input: ChangePasswordDto, cookie?: string) {
+    const browser = cookie ? await this.browserSession(cookie, accountId) : undefined
     const account = await this.accounts.findForPasswordChange(accountId)
     if (!account) throw new UnauthorizedException('Phiên đăng nhập không còn hiệu lực.')
     if (!(await verifyPassword(input.currentPassword, account.passwordHash))) {
@@ -181,7 +192,7 @@ export class AuthService {
     }
 
     const passwordHash = await hashPassword(input.newPassword)
-    await this.sessions.manager.transaction('READ COMMITTED', async manager => {
+    const refresh = await this.sessions.manager.transaction('READ COMMITTED', async manager => {
       if (!(await this.replacePassword(manager, account, passwordHash))) {
         throw new ConflictException('Mật khẩu đã thay đổi. Vui lòng thử lại.')
       }
@@ -196,13 +207,34 @@ export class AuthService {
       if (!current || current.revokedAt || current.expiresAt.getTime() <= Date.now()) {
         throw new UnauthorizedException('Phiên đăng nhập không còn hiệu lực.')
       }
+
+      // Another tab can replace the browser's shared cookie with a separate login.
+      // Rebind it only if it still represents a live session of this account.
+      if (browser && browser.sid !== sessionId) {
+        const shared = await sessions.findOne({
+          where: { id: browser.sid, accountId },
+          lock: { mode: 'pessimistic_write' },
+        })
+        if (!shared || shared.revokedAt || shared.expiresAt.getTime() <= Date.now() ||
+            shared.refreshTokenId !== browser.jti) {
+          throw new ConflictException(BROWSER_SESSION_CHANGED)
+        }
+      }
       await sessions.update(
         { accountId, id: Not(sessionId), revokedAt: IsNull() },
         { revokedAt: new Date() },
       )
+      if (!browser || browser.sid === sessionId) return
+
+      const refreshTokenId = randomUUID()
+      await sessions.update({ id: sessionId, accountId }, { refreshTokenId })
+      return this.issueRefreshToken(
+        String(accountId), sessionId, refreshTokenId, Math.floor(current.expiresAt.getTime() / 1000),
+        browser.rememberMe ?? false,
+      )
     })
     this.mail.notify(account.email, 'change-password-success', account.fullName)
-    return { message: 'Đổi mật khẩu thành công.' }
+    return { message: 'Đổi mật khẩu thành công.', refresh }
   }
 
   async resetPassword({ token, newPassword }: ResetPasswordDto) {
@@ -258,6 +290,9 @@ export class AuthService {
     if (getActiveRole(account) === 'THUC_TAP_SINH') {
       return this.otp.issue({
         purpose: 'login', email: account.email, accountId: account.id, passwordVersion, rememberMe,
+      }, async manager => {
+        const current = await this.currentAccount(manager, account.id, account.email, passwordVersion)
+        if (getActiveRole(current) !== 'THUC_TAP_SINH') throw new UnauthorizedException()
       })
     }
 
@@ -368,16 +403,20 @@ export class AuthService {
       this.config.access,
     )
     const { exp } = this.jwt.decode<{ exp: number }>(accessToken)
+    return {
+      accessToken,
+      user: { accountNo, email: account.email, role, exp },
+      ...await this.issueRefreshToken(accountNo, sid, refreshTokenId, refreshExp, rememberMe),
+    }
+  }
+
+  private async issueRefreshToken(
+    accountNo: string, sid: string, refreshTokenId: string, refreshExp: number, rememberMe: boolean,
+  ) {
     const refreshToken = await this.jwt.signAsync(
       { sub: accountNo, sid, type: 'refresh', jti: refreshTokenId, exp: refreshExp, rememberMe },
       { secret: this.config.refresh.secret },
     )
-    return {
-      accessToken,
-      user: { accountNo, email: account.email, role, exp },
-      refreshToken,
-      refreshExp,
-      rememberMe,
-    }
+    return { refreshToken, refreshExp, rememberMe }
   }
 }
