@@ -14,6 +14,11 @@ const updateFields = [
   'code', 'name', 'description', 'departmentId', 'studentCapacity', 'startDate', 'endDate', 'status',
 ] as const
 
+function programResponse(program: InternshipProgram) {
+  const { id, code, name, description, departmentId, studentCapacity, startDate, endDate, status } = program
+  return { id, code, name, description, departmentId, studentCapacity, startDate, endDate, status }
+}
+
 function duplicateCode() {
   const message = 'Mã chương trình đã tồn tại.'
   return new ConflictException({ message, errors: { code: message } })
@@ -68,10 +73,10 @@ export class InternshipProgramsService {
           }
         }
 
-        if (supplied.every(field => next[field] === current[field])) return current
+        if (supplied.every(field => next[field] === current[field])) return programResponse(current)
         const result = await programs.update(id, changes)
         if (result.affected === 0) throw new NotFoundException('Chương trình không tồn tại.')
-        return next
+        return programResponse(next)
       })
     } catch (error) {
       const code = getMySqlErrorCode(error)
@@ -125,7 +130,7 @@ export class InternshipProgramsService {
         startDate: input.startDate,
         endDate: input.endDate,
       })
-      return await this.programs.save(program)
+      return programResponse(await this.programs.save(program))
     } catch (error) {
       // Unique and foreign key constraints cover concurrent create/delete requests.
       const code = getMySqlErrorCode(error)

@@ -42,6 +42,12 @@ function setup(t, current = program, enrolled = 0) {
   return { save, programs, departments, manager, transaction, countApprovedStudents }
 }
 
+test('updates and unchanged programs keep timestamps internal', async t => {
+  const { save } = setup(t, { ...program, createdAt: new Date(), updatedAt: new Date() })
+  assert.deepEqual(await save({ name: program.name }), program)
+  assert.deepEqual(await save({ name: 'Web 2' }), { ...program, name: 'Web 2' })
+})
+
 test('PATCH /:id delegates only to the HR-protected program controller', async t => {
   const update = t.mock.fn(async () => program)
   const controller = new InternshipProgramsController({ update })

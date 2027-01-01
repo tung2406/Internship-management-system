@@ -33,17 +33,18 @@ test('department permissions allow admin and HR to manage, while other roles can
 const department = { id: 1, code: 'IT', name: 'Công nghệ thông tin', description: null }
 
 function setup(context) {
-  let current = { ...department }
+  const timestamps = { createdAt: new Date(), updatedAt: new Date() }
+  let current = { ...department, ...timestamps }
   const query = {}
   for (const method of ['where', 'orderBy', 'skip', 'take']) {
     query[method] = context.mock.fn(() => query)
   }
-  query.getManyAndCount = context.mock.fn(async () => [[department], 1])
+  query.getManyAndCount = context.mock.fn(async () => [[current], 1])
   const repository = {
     createQueryBuilder: context.mock.fn(() => query),
     existsBy: context.mock.fn(async () => false),
     create: context.mock.fn(input => input),
-    save: context.mock.fn(async input => ({ id: 1, ...input })),
+    save: context.mock.fn(async input => ({ id: 1, ...input, ...timestamps })),
     delete: context.mock.fn(async () => ({ affected: 1 })),
     findOneBy: context.mock.fn(async () => current),
     update: context.mock.fn(async (_id, changes) => {

@@ -1,10 +1,8 @@
-import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm'
+import { Column, Entity } from 'typeorm'
+import { BaseEntity } from '../../../database/base-entity'
 
 @Entity('phong_ban')
-export class Department {
-  @PrimaryGeneratedColumn()
-  id!: number
-
+export class Department extends BaseEntity {
   @Column({ name: 'ma_phong_ban', length: 20, unique: true })
   code!: string
 

@@ -7,6 +7,10 @@ import { ListDepartmentsDto } from './dto/list-departments.dto'
 import { UpdateDepartmentDto } from './dto/update-department.dto'
 import { Department } from './entities/department.entity'
 
+function departmentResponse({ id, code, name, description }: Department) {
+  return { id, code, name, description }
+}
+
 @Injectable()
 export class DepartmentsService {
   constructor(
@@ -28,7 +32,7 @@ export class DepartmentsService {
       .skip((page - 1) * pageSize)
       .take(pageSize)
       .getManyAndCount()
-    return { items, total, page, pageSize }
+    return { items: items.map(departmentResponse), total, page, pageSize }
   }
 
   async create(input: CreateDepartmentDto) {
@@ -47,9 +51,10 @@ export class DepartmentsService {
     }
 
     try {
-      return await this.departments.save(
+      const saved = await this.departments.save(
         this.departments.create({ ...input, description: input.description || null }),
       )
+      return departmentResponse(saved)
     } catch (error) {
       // The unique indexes also protect concurrent create requests.
       if (getMySqlErrorCode(error) === 'ER_DUP_ENTRY') {
@@ -98,7 +103,7 @@ export class DepartmentsService {
 
     const department = await this.departments.findOneBy({ id })
     if (!department) throw new NotFoundException('Phòng ban không tồn tại.')
-    return department
+    return departmentResponse(department)
   }
 
   async remove(id: number): Promise<void> {

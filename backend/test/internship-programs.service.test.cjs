@@ -29,7 +29,7 @@ function setup(context) {
   const programs = {
     existsBy: context.mock.fn(async () => false),
     create: context.mock.fn(value => value),
-    save: context.mock.fn(async value => ({ id: 1, ...value })),
+    save: context.mock.fn(async value => ({ id: 1, ...value, createdAt: new Date(), updatedAt: new Date() })),
   }
   const departments = { existsBy: context.mock.fn(async () => true) }
   return { service: new InternshipProgramsService(programs, departments), programs, departments }

@@ -1,4 +1,5 @@
-import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm'
+import { Column, Entity } from 'typeorm'
+import { BaseEntity } from '../../../database/base-entity'
 
 export enum InternshipProgramStatus {
   Draft = 'NHAP',
@@ -9,10 +10,7 @@ export enum InternshipProgramStatus {
 }
 
 @Entity('chuong_trinh_thuc_tap')
-export class InternshipProgram {
-  @PrimaryGeneratedColumn()
-  id!: number
-
+export class InternshipProgram extends BaseEntity {
   @Column({ name: 'ma_chuong_trinh', length: 20, unique: true })
   code!: string
 

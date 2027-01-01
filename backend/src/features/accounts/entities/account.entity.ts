@@ -1,4 +1,5 @@
-import { Column, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm'
+import { Column, Entity, JoinColumn, ManyToOne } from 'typeorm'
+import { BaseEntity } from '../../../database/base-entity'
 import { Role } from './role.entity'
 
 export enum AccountStatus {
@@ -7,12 +8,9 @@ export enum AccountStatus {
 }
 
 @Entity('tai_khoan')
-export class Account {
+export class Account extends BaseEntity {
   @Column({ name: 'avt_url', type: 'varchar', length: 255, nullable: true, select: false })
   avatarFileName!: string | null
-
-  @PrimaryGeneratedColumn()
-  id!: number
 
   @Column({ length: 150, unique: true })
   email!: string
@@ -37,9 +35,6 @@ export class Account {
 
   @Column({ name: 'trang_thai', type: 'varchar', length: 20, default: AccountStatus.Active })
   status!: AccountStatus
-
-  @Column({ name: 'ngay_tao', type: 'datetime', default: () => 'CURRENT_TIMESTAMP' })
-  createdAt!: Date
 
   @Column({ name: 'id_vai_tro' })
   roleId!: number
