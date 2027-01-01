@@ -127,8 +127,6 @@ Khi triển khai tính năng **Đăng nhập**, dev mới tổ chức code đi q
         ▼ submit form (react-hook-form + useMutation)
 [3] src/lib/api-client.ts                  (Gọi POST /api/auth/login qua Axios)
         │  nếu lỗi → src/lib/handle-server-error.ts (hiển thị toast.error)
-        │  nếu otpRequired → /verify-otp cho THUC_TAP_SINH
-        │  POST /api/auth/otp/verify xác thực mã trước khi tạo phiên
         │
         ▼ thành công (nhận accessToken + user)
 [4] src/stores/auth-store.ts               (Gọi auth.setAccessToken() & auth.setUser(), lưu cookie)
@@ -141,7 +139,7 @@ Khi triển khai tính năng **Đăng nhập**, dev mới tổ chức code đi q
 
 1. **`src/features/auth/sign-in/data/schema.ts`:** Định nghĩa `signInSchema` bằng `zod` (email hợp lệ, mật khẩu tối thiểu N ký tự) và `type SignInFormValues`.
 2. **`src/features/auth/sign-in/components/user-auth-form.tsx`:** Dùng `useForm` + `zodResolver(signInSchema)`, tái sử dụng `Form`, `Input`, `PasswordInput`, `Button` từ `@/components/*`. Khi submit gọi `useMutation`:
-   - Nếu API trả `otpRequired`, dùng `otpPage` chuyển sang trang xác thực. Chỉ cập nhật `useAuthStore` và chuyển hướng sau khi nhận đủ `accessToken` và `user`. Xem [API Contract OTP](../README.md#api-contract-otp).
+   - Khi nhận `accessToken` và `user`, cập nhật `useAuthStore` theo lựa chọn `rememberMe` và chuyển hướng nội bộ. Mọi vai trò dùng chung luồng này. Chỉ đăng ký và quên mật khẩu mới chuyển sang [xác thực OTP](../README.md#api-contract-otp).
    - Thất bại: `onError` gọi `handleServerError(error)` từ `@/lib/handle-server-error`.
 3. **`src/routes/(auth)/sign-in.tsx`:** Khai báo `createFileRoute('/(auth)/sign-in')`, kiểm tra nếu đã có token thì redirect về `/`, còn chưa thì render `<SignIn />` từ `@/features/auth/sign-in`.
 4. **`src/routes/_authenticated/route.tsx`:** Trong `beforeLoad`, đọc `useAuthStore.getState().auth.accessToken`; nếu rỗng thì `throw redirect({ to: '/sign-in', search: { redirect: location.href } })`, nếu hợp lệ thì render `<AuthenticatedLayout />`.

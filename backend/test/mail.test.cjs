@@ -24,9 +24,9 @@ const accepted = () => new Response(null, { status: 202, headers: { 'x-message-i
 test('All local templates send HTML and text, preserving leading zeros and escaping names', async t => {
   const http = t.mock.method(global, 'fetch', async () => accepted())
   const mail = createMailer()
-  assert.equal(Object.keys(mailTemplates).length, 7)
+  assert.equal(Object.keys(mailTemplates).length, 6)
   for (const [template, { title }] of Object.entries(mailTemplates)) {
-    const otp = ['register', 'login', 'forgot-password'].includes(template)
+    const otp = ['register', 'forgot-password'].includes(template)
     const data = otp ? { code: '012345', minutes: 5 } : { fullName: 'Anh & <Bình>' }
     await mail.send(email, template, data)
     const [url, options] = http.mock.calls.at(-1).arguments
@@ -76,7 +76,7 @@ test('Missing configuration, rejected, suppressed, paused and network failures a
     return true
   }
   for (const key of ['MAILERSEND_API_KEY', 'MAILERSEND_FROM_EMAIL', 'MAILERSEND_FROM_NAME']) {
-    await assert.rejects(createMailer({ [key]: '' }).send(email, 'login', data), unavailable)
+    await assert.rejects(createMailer({ [key]: '' }).send(email, 'register', data), unavailable)
   }
   assert.equal(http.mock.callCount(), 0)
   const mail = createMailer()
@@ -87,6 +87,6 @@ test('Missing configuration, rejected, suppressed, paused and network failures a
     async () => { throw new Error(settings.MAILERSEND_API_KEY + data.code) },
   ]) {
     http.mock.mockImplementationOnce(failure)
-    await assert.rejects(mail.send(email, 'login', data), unavailable)
+    await assert.rejects(mail.send(email, 'register', data), unavailable)
   }
 })

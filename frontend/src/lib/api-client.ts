@@ -77,7 +77,7 @@ export async function changePasswordApi(payload: {
   return { message: data.message }
 }
 
-export type OtpPurpose = 'register' | 'login' | 'forgot-password'
+export type OtpPurpose = 'register' | 'forgot-password'
 
 export interface OtpChallenge {
   otpRequired: true
@@ -101,7 +101,7 @@ export async function sendOtpApi(payload: OtpRequest) {
 
 export async function verifyOtpApi(payload: OtpRequest & { code: string }) {
   const res = await authClient.post<
-    LoginResponse | { message: string } | { token: string; expiresIn: number }
+    { message: string } | { token: string; expiresIn: number }
   >('/auth/otp/verify', payload)
   return res.data
 }
@@ -118,7 +118,7 @@ export interface LoginResponse {
 }
 
 export async function loginApi(payload: LoginPayload) {
-  const res = await authClient.post<LoginResponse | OtpChallenge>('/auth/login', payload)
+  const res = await authClient.post<LoginResponse>('/auth/login', payload)
   return res.data
 }
 

@@ -4,11 +4,6 @@ export const mailTemplates = {
     title: 'Xác thực đăng ký',
     message: 'Nhập mã dưới đây để hoàn tất đăng ký tài khoản thực tập sinh.',
   },
-  login: {
-    id: 'MAILERSEND_TEMPLATE_LOGIN_OTP',
-    title: 'Xác thực đăng nhập',
-    message: 'Nhập mã dưới đây để đăng nhập vào tài khoản của bạn.',
-  },
   'forgot-password': {
     id: 'MAILERSEND_TEMPLATE_RECOVERY_OTP',
     title: 'Khôi phục mật khẩu',

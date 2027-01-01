@@ -3,6 +3,7 @@ import { createFileRoute, Navigate, redirect } from '@tanstack/react-router'
 import { z } from 'zod'
 import { ResetPassword } from '@/features/auth/reset-password'
 import { getSafeRedirectPath } from '@/features/auth/utils'
+import { authFields } from '@/features/auth/validation'
 import { VerifyOtp } from '@/features/auth/verify-otp'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -17,10 +18,11 @@ export const Route = createFileRoute('/(auth)/verify-otp')({
     if (token) {
       throw redirect({ href: getSafeRedirectPath(search.redirect) })
     }
-    if (!location.state.otp && !location.state.resetVerified) {
-      throw redirect({ to: '/sign-in' })
+    const { otp, resetVerified } = location.state
+    if (otp ? !authFields.otpPurpose.safeParse(otp.purpose).success : !resetVerified) {
+      throw redirect({ to: '/sign-in', search, replace: true })
     }
-    return { otp: location.state.otp }
+    return { otp }
   },
   component: function VerifyOtpRoute() {
     const [resetToken, setResetToken] = useState('')
