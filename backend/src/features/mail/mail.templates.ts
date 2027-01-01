@@ -24,6 +24,11 @@ export const mailTemplates = {
     title: 'Đặt lại mật khẩu thành công',
     message: 'Mật khẩu đã được thay đổi. Tất cả phiên cũ đã kết thúc. Vui lòng đăng nhập lại bằng mật khẩu mới.',
   },
+  'change-password-success': {
+    id: 'MAILERSEND_TEMPLATE_CHANGE_PASSWORD_SUCCESS',
+    title: 'Đổi mật khẩu thành công',
+    message: 'Bạn vừa đổi mật khẩu trong hồ sơ cá nhân. Các phiên đăng nhập khác đã kết thúc.',
+  },
   'new-login': {
     id: 'MAILERSEND_TEMPLATE_NEW_LOGIN',
     title: 'Có lượt đăng nhập mới',

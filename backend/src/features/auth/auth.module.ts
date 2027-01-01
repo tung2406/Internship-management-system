@@ -15,6 +15,7 @@ import { JwtStrategy } from './jwt.strategy'
 import {
   LoginRateLimiter,
   OtpRateLimiter,
+  PasswordChangeRateLimiter,
   PasswordRecoveryRateLimiter,
   RegistrationRateLimiter,
 } from './login-rate-limiter'
@@ -32,6 +33,7 @@ import { OtpService } from './otp.service'
     AuthService,
     LoginRateLimiter,
     RegistrationRateLimiter,
+    PasswordChangeRateLimiter,
     PasswordRecoveryRateLimiter,
     OtpRateLimiter,
     OtpService,

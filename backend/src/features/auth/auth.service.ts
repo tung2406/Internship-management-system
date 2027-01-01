@@ -10,7 +10,7 @@ import {
 import { JwtService } from '@nestjs/jwt'
 import { InjectRepository } from '@nestjs/typeorm'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { type EntityManager, IsNull, MoreThan, Repository } from 'typeorm'
+import { type EntityManager, IsNull, MoreThan, Not, Repository } from 'typeorm'
 import { getMySqlErrorCode } from '../../database/mysql-error'
 import { hashPassword, verifyPassword } from '../../shared/password'
 import { AccountsService } from '../accounts/accounts.service'
@@ -18,6 +18,7 @@ import { Account, AccountStatus } from '../accounts/entities/account.entity'
 import { Role } from '../accounts/entities/role.entity'
 import { MailService } from '../mail/mail.service'
 import { type AuthSession, getActiveRole } from './auth-user'
+import { ChangePasswordDto } from './dto/change-password.dto'
 import { ForgotPasswordDto } from './dto/forgot-password.dto'
 import { LoginDto, loginEmailKey } from './dto/login.dto'
 import { ResendOtpDto, VerifyOtpDto } from './dto/otp.dto'
@@ -36,6 +37,11 @@ const INVALID_RESET = {
   statusCode: 400,
   code: 'RESET_TOKEN_INVALID',
   message: 'Quyền đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.',
+}
+const PASSWORD_UNCHANGED = {
+  statusCode: 400,
+  code: 'PASSWORD_UNCHANGED',
+  message: 'Mật khẩu mới phải khác mật khẩu hiện tại.',
 }
 
 function hashToken(token: string) {
@@ -149,6 +155,56 @@ export class AuthService {
     return { email: otp.email, fullName: profile.fullName }
   }
 
+  private async replacePassword(manager: EntityManager, account: Account, passwordHash: string) {
+    // Lock OTP rows before the account, in the same order as verification.
+    await manager.getRepository(Otp).delete({ accountId: account.id })
+    // Only replace the exact password checked before entering the transaction.
+    const changed = await manager.getRepository(Account).update(
+      { id: account.id, status: AccountStatus.Active, passwordHash: account.passwordHash },
+      { passwordHash },
+    )
+    return !!changed.affected
+  }
+
+  async changePassword(accountId: number, sessionId: string, input: ChangePasswordDto) {
+    const account = await this.accounts.findForPasswordChange(accountId)
+    if (!account) throw new UnauthorizedException('Phiên đăng nhập không còn hiệu lực.')
+    if (!(await verifyPassword(input.currentPassword, account.passwordHash))) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'CURRENT_PASSWORD_INVALID',
+        message: 'Mật khẩu hiện tại không chính xác.',
+      })
+    }
+    if (input.newPassword === input.currentPassword) {
+      throw new BadRequestException(PASSWORD_UNCHANGED)
+    }
+
+    const passwordHash = await hashPassword(input.newPassword)
+    await this.sessions.manager.transaction('READ COMMITTED', async manager => {
+      if (!(await this.replacePassword(manager, account, passwordHash))) {
+        throw new ConflictException('Mật khẩu đã thay đổi. Vui lòng thử lại.')
+      }
+      await manager.getRepository(PasswordReset).delete({ accountId, usedAt: IsNull() })
+
+      // Logout or expiry during password verification must also cancel this change.
+      const sessions = manager.getRepository(LoginSession)
+      const current = await sessions.findOne({
+        where: { id: sessionId, accountId },
+        lock: { mode: 'pessimistic_write' },
+      })
+      if (!current || current.revokedAt || current.expiresAt.getTime() <= Date.now()) {
+        throw new UnauthorizedException('Phiên đăng nhập không còn hiệu lực.')
+      }
+      await sessions.update(
+        { accountId, id: Not(sessionId), revokedAt: IsNull() },
+        { revokedAt: new Date() },
+      )
+    })
+    this.mail.notify(account.email, 'change-password-success', account.fullName)
+    return { message: 'Đổi mật khẩu thành công.' }
+  }
+
   async resetPassword({ token, newPassword }: ResetPasswordDto) {
     const reset = await this.resets.findOne({
       where: { tokenHash: hashToken(token), usedAt: IsNull(), expiresAt: MoreThan(new Date()) },
@@ -161,23 +217,15 @@ export class AuthService {
     })
     if (reset?.account?.status !== AccountStatus.Active) throw new BadRequestException(INVALID_RESET)
     if (await verifyPassword(newPassword, reset.account.passwordHash)) {
-      throw new BadRequestException({
-        statusCode: 400,
-        code: 'PASSWORD_UNCHANGED',
-        message: 'Mật khẩu mới phải khác mật khẩu hiện tại.',
-      })
+      throw new BadRequestException(PASSWORD_UNCHANGED)
     }
 
     const passwordHash = await hashPassword(newPassword)
     await this.resets.manager.transaction('READ COMMITTED', async manager => {
       const { accountId } = reset
-      // Lock OTP rows before the account, in the same order as verification.
-      await manager.getRepository(Otp).delete({ accountId })
-      const changed = await manager.getRepository(Account).update(
-        { id: accountId, status: AccountStatus.Active, passwordHash: reset.account.passwordHash },
-        { passwordHash },
-      )
-      if (!changed.affected) throw new BadRequestException(INVALID_RESET)
+      if (!(await this.replacePassword(manager, reset.account, passwordHash))) {
+        throw new BadRequestException(INVALID_RESET)
+      }
 
       // Recheck after bcrypt and any lock wait. A failed claim rolls back the password change.
       const now = new Date()

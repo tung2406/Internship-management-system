@@ -26,7 +26,11 @@ export class MailService {
   }
 
   // A notification failure must not undo an already committed account change.
-  notify(email: string, template: 'register-success' | 'reset-success' | 'new-login', fullName: string) {
+  notify(
+    email: string,
+    template: 'register-success' | 'reset-success' | 'change-password-success' | 'new-login',
+    fullName: string,
+  ) {
     void this.send(email, template, { fullName }).catch(() => {
       this.logger.warn(`Không thể gửi email thông báo (${template}).`)
     })

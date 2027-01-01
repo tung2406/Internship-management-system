@@ -10,7 +10,7 @@ import { Account } from '../dist/features/accounts/entities/account.entity.js'
 import { LoginSession } from '../dist/features/auth/entities/login-session.entity.js'
 import { PasswordReset } from '../dist/features/auth/entities/password-reset.entity.js'
 import { Otp } from '../dist/features/auth/entities/otp.entity.js'
-import { OtpRateLimiter } from '../dist/features/auth/login-rate-limiter.js'
+import { LoginRateLimiter, OtpRateLimiter } from '../dist/features/auth/login-rate-limiter.js'
 import { MailerSendProvider } from '../dist/features/mail/mailersend.provider.js'
 import { Department } from '../dist/features/departments/entities/department.entity.js'
 import { InternshipProgram } from '../dist/features/internship-programs/entities/internship-program.entity.js'
@@ -90,6 +90,7 @@ after(async () => {
 beforeEach(async () => {
   auth().reset()
   // Give each case a fresh IP window, just as it would have in a separate app.
+  Object.assign(app.get(LoginRateLimiter), new LoginRateLimiter())
   Object.assign(app.get(OtpRateLimiter), new OtpRateLimiter())
   emails.length = 0
   refreshCookie = ''
@@ -537,6 +538,49 @@ test('Resends rotate the code and concurrent wrong attempts share the same MySQL
   await assert.rejects(api.verifyOtpApi(latest), { status: 429 })
   assert.equal((await otps.findOneByOrFail({ requestId: request.requestId })).attempts, 5)
   assert.equal(refreshCookie, '')
+})
+
+test('Profile password change keeps this session, revokes others and cancels pending recovery and login', async () => {
+  const other = await login()
+  const otherCookie = refreshCookie
+  const current = await login()
+  const currentCookie = refreshCookie
+  const pending = otpRequest(await api.loginApi({ ...credentials, rememberMe: true }))
+  const recovery = await api.forgotPasswordApi({ email: credentials.email })
+  const { token } = await api.verifyOtpApi(otpRequest(recovery))
+  const newPassword = randomUUID()
+  await assert.rejects(api.changePasswordApi({ currentPassword: randomUUID(), newPassword }), { status: 400 })
+  assert.equal(auth().accessToken, current.accessToken)
+  assert.equal((await me(other.accessToken)).status, 200)
+  const result = await api.changePasswordApi({ currentPassword: credentials.password, newPassword })
+  assert.deepEqual(result, { message: 'Đổi mật khẩu thành công.' })
+  assert.match(emails.at(-1).subject, /Đổi mật khẩu thành công/)
+  assert.equal(refreshCookie, currentCookie)
+  assert.equal(auth().accessToken, current.accessToken)
+  assert.deepEqual((await api.apiClient.get('/auth/me')).data, current.user)
+  assert.equal((await refresh(currentCookie)).status, 200)
+  assert.deepEqual(redirects, [])
+  assert.equal((await me(other.accessToken)).status, 401)
+  assert.equal((await refresh(otherCookie)).status, 401)
+  await assert.rejects(api.verifyOtpApi(pending), { status: 400 })
+  await assert.rejects(api.resetPasswordApi({ token, newPassword: randomUUID() }), { status: 400 })
+  await assert.rejects(api.loginApi({ ...credentials, rememberMe: false }), { status: 401 })
+  credentials.password = newPassword
+  await login()
+})
+
+test('Concurrent profile changes cannot both replace the same password', async () => {
+  const { accessToken } = await login()
+  const candidates = [randomUUID(), randomUUID()]
+  const results = await Promise.allSettled(candidates.map(newPassword =>
+    api.changePasswordApi({ currentPassword: credentials.password, newPassword })
+  ))
+  assert.equal(results.filter(r => r.status === 'fulfilled').length, 1)
+  const rejected = results.find(r => r.status === 'rejected')
+  assert.ok([400, 409].includes(rejected.reason.status))
+  assert.equal((await me(accessToken)).status, 200)
+  credentials.password = candidates[results.findIndex(r => r.status === 'fulfilled')]
+  await login()
 })
 
 test('Password reset verifies OTP once, revokes sessions and rejects pending logins', async () => {

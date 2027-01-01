@@ -16,7 +16,8 @@ import {
 import type { ServerResponse } from 'node:http'
 import type { AuthSession, AuthUser } from './auth-user'
 import { AuthService } from './auth.service'
-import { CurrentUser } from './decorators/current-user.decorator'
+import { CurrentSessionId, CurrentUser } from './decorators/current-user.decorator'
+import { ChangePasswordDto } from './dto/change-password.dto'
 import { ForgotPasswordDto } from './dto/forgot-password.dto'
 import { LoginDto } from './dto/login.dto'
 import { ResendOtpDto, VerifyOtpDto } from './dto/otp.dto'
@@ -27,6 +28,7 @@ import { OriginGuard } from './guards/origin.guard'
 import {
   LoginRateLimiter,
   OtpRateLimiter,
+  PasswordChangeRateLimiter,
   PasswordRecoveryRateLimiter,
   RegistrationRateLimiter,
 } from './login-rate-limiter'
@@ -66,6 +68,7 @@ export class AuthController {
     private readonly auth: AuthService,
     private readonly limiter: LoginRateLimiter,
     private readonly registrationLimiter: RegistrationRateLimiter,
+    private readonly changeLimiter: PasswordChangeRateLimiter,
     private readonly recoveryLimiter: PasswordRecoveryRateLimiter,
     private readonly otpLimiter: OtpRateLimiter,
   ) {}
@@ -104,6 +107,21 @@ export class AuthController {
   ) {
     checkLimit(response, this.recoveryLimiter.consume(ip), 'yêu cầu')
     return this.auth.resetPassword(input)
+  }
+
+  @Post('change-password')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  changePassword(
+    @CurrentUser() user: AuthUser,
+    @CurrentSessionId() sessionId: string,
+    @Body() input: ChangePasswordDto,
+    @Ip() ip: string,
+    @Res({ passthrough: true }) response: ServerResponse,
+  ) {
+    checkLimit(response, this.changeLimiter.consume(ip, user.email), 'thử đổi mật khẩu')
+    return this.auth.changePassword(Number(user.accountNo), sessionId, input)
   }
 
   @Post('login')

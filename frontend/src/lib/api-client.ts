@@ -62,6 +62,18 @@ export async function resetPasswordApi(payload: {
   return res.data
 }
 
+export async function changePasswordApi(payload: {
+  currentPassword: string
+  newPassword: string
+}) {
+  const { data } = await apiClient.post<{ message: string }>(
+    '/auth/change-password',
+    payload,
+    { timeout: 10000 }
+  )
+  return data
+}
+
 export type OtpPurpose = 'register' | 'login' | 'forgot-password'
 
 export interface OtpChallenge {

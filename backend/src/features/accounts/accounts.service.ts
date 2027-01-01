@@ -85,6 +85,13 @@ export class AccountsService implements OnModuleInit {
     })
   }
 
+  findForPasswordChange(id: number) {
+    return this.accounts.findOne({
+      where: { id, status: AccountStatus.Active },
+      select: { id: true, email: true, fullName: true, passwordHash: true },
+    })
+  }
+
   findSessionWithAccount(accountId: number, sessionId: string, sessions: Repository<LoginSession>) {
     return sessions.findOne({
       where: { id: sessionId, accountId },

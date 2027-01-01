@@ -1,4 +1,4 @@
-import { Check, X } from 'lucide-react'
+import { Check, Circle, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { PASSWORD_REQUIREMENTS } from '../password-requirements'
 
@@ -6,7 +6,8 @@ export function PasswordChecklist({ password }: { password: string }) {
   return (
     <ul className='space-y-1 pt-1 text-xs'>
       {PASSWORD_REQUIREMENTS.map(rule => {
-        const passed = rule.test(password)
+        const passed = password.length > 0 && rule.test(password)
+        const Icon = !password ? Circle : passed ? Check : X
         return (
           <li
             key={rule.label}
@@ -15,11 +16,7 @@ export function PasswordChecklist({ password }: { password: string }) {
               passed ? 'text-green-600' : 'text-muted-foreground'
             )}
           >
-            {passed ? (
-              <Check className='size-3.5' />
-            ) : (
-              <X className='size-3.5' />
-            )}
+            <Icon className='size-3.5 shrink-0' />
             {rule.label}
           </li>
         )
