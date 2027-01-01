@@ -81,10 +81,11 @@ export class JwtStrategy {
     return session.account
   }
 
-  async validate(token: string): Promise<AuthUser> {
+  async validate(token: string): Promise<AuthUser & { sessionId: string }> {
     const payload = await this.verifyToken(token, 'access')
     const account = await this.getSessionAccount(payload)
     return {
+      sessionId: payload.sid,
       accountNo: String(account.id),
       email: account.email,
       role: [getActiveRole(account)],

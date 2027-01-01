@@ -22,6 +22,7 @@ export interface AuthSession {
 
 export interface AuthRequest extends IncomingMessage {
   user?: AuthUser
+  sessionId?: string
 }
 
 export function getActiveRole(account: Account) {

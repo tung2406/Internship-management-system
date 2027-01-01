@@ -21,10 +21,10 @@ function createMailer(overrides = {}) {
 
 const accepted = () => new Response(null, { status: 202, headers: { 'x-message-id': 'test' } })
 
-test('All six local templates send HTML and text, preserving leading zeros and escaping names', async t => {
+test('All local templates send HTML and text, preserving leading zeros and escaping names', async t => {
   const http = t.mock.method(global, 'fetch', async () => accepted())
   const mail = createMailer()
-  assert.equal(Object.keys(mailTemplates).length, 6)
+  assert.equal(Object.keys(mailTemplates).length, 7)
   for (const [template, { title }] of Object.entries(mailTemplates)) {
     const otp = ['register', 'login', 'forgot-password'].includes(template)
     const data = otp ? { code: '012345', minutes: 5 } : { fullName: 'Anh & <Bình>' }

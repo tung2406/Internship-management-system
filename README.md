@@ -88,6 +88,7 @@ Giữ thông tin đăng nhập MySQL trong `.env` ở thư mục gốc và trán
 | OTP khôi phục | `MAILERSEND_TEMPLATE_RECOVERY_OTP` | `{{code}}`, `{{minutes}}` |
 | Đăng ký thành công | `MAILERSEND_TEMPLATE_REGISTER_SUCCESS` | `{{fullName}}` |
 | Đặt lại mật khẩu thành công | `MAILERSEND_TEMPLATE_RESET_SUCCESS` | `{{fullName}}` |
+| Đổi mật khẩu trong hồ sơ | `MAILERSEND_TEMPLATE_CHANGE_PASSWORD_SUCCESS` | `{{fullName}}` |
 | Đăng nhập mới | `MAILERSEND_TEMPLATE_NEW_LOGIN` | `{{fullName}}` (mẫu dự phòng, chưa gửi tự động) |
 
 Backend dùng `fetch` của Node.js để gửi từng email với thời gian chờ 8 giây. HTTP 202 kèm `x-message-id` cho biết MailerSend đã nhận thư vào hàng đợi. Kiểm tra mục Activity của MailerSend để xác nhận phát thư. Lỗi thư thông báo sau đăng ký hoặc đổi mật khẩu không làm mất kết quả đã lưu. Giữ API key, mã OTP, mật khẩu và token ngoài log, Git và các biến môi trường `VITE_*`.
@@ -112,6 +113,7 @@ npm run dev:frontend
 | `POST /api/auth/register` | Kiểm tra dữ liệu và gửi OTP đăng ký thực tập sinh. |
 | `POST /api/auth/forgot-password` | Yêu cầu OTP khôi phục mật khẩu. |
 | `POST /api/auth/reset-password` | Đổi mật khẩu bằng token nhận sau khi xác thực OTP và thu hồi các phiên cũ. |
+| `POST /api/auth/change-password` | Xác minh mật khẩu hiện tại, đổi mật khẩu và chỉ giữ phiên gửi yêu cầu. |
 | `POST /api/auth/otp/send` | Gửi lại OTP của một yêu cầu còn hiệu lực. |
 | `POST /api/auth/otp/verify` | Xác thực OTP và hoàn tất bước tương ứng. |
 | `POST /api/auth/login` | Đăng nhập bằng `email`, `password` và tùy chọn `rememberMe`. |
@@ -182,7 +184,7 @@ API trả HTTP 201 với `{"message":"Tạo tài khoản thành công."}`. Trả
 
 Phản hồi có các trường chung `accountNo`, `fullName`, `email`, `phoneNumber`, `dateOfBirth`, `gender`, `identityNumber` và `role`. Với vai trò `THUC_TAP_SINH`, API trả thêm `intern` (mã sinh viên, trường, ngành) và `internships` dạng danh sách (hồ sơ, chương trình, mentor). Với `MENTOR`, API trả `mentor` và `department`. `HR` và `QUAN_TRI` chỉ có thông tin chung. Nếu tài khoản chưa có bản ghi hồ sơ intern/mentor, phần tương ứng là `null`; intern không có hồ sơ thực tập thì `internships` là mảng rỗng. Endpoint này hiện chỉ đọc, chưa có API sửa hoặc xóa.
 
-Dashboard, menu tài khoản và trang `/profile` dùng chung `GET /api/profile/me`. Mục **Đổi mật khẩu** yêu cầu xác nhận đăng xuất rồi chuyển tới luồng khôi phục qua OTP. Các thống kê mẫu trên dashboard, trang xem trước của thực tập sinh và danh sách hồ sơ mẫu trong chương trình chưa có API tương ứng.
+Dashboard, menu tài khoản và trang `/profile` dùng chung `GET /api/profile/me`. Trong mục **Đổi mật khẩu**, người dùng nhập mật khẩu hiện tại, mật khẩu mới và xác nhận mật khẩu mới ngay tại trang hồ sơ. Các thống kê mẫu trên dashboard, trang xem trước của thực tập sinh và danh sách hồ sơ mẫu trong chương trình chưa có API tương ứng.
 
 Ví dụ phần dữ liệu bổ sung cho thực tập sinh:
 
@@ -280,6 +282,14 @@ Lỗi OTP có dạng `{ statusCode, code, message, retryAfter? }`. Các khoảng
 Các lỗi HTTP hiện có vẫn dùng `statusCode` và `message`. Lỗi DTO trả 400 với mảng thông báo. Thông tin đăng nhập thay đổi có thể trả 401, origin hoặc vai trò không hợp lệ trả 403.
 
 Nếu email hoặc CCCD được tài khoản khác sử dụng trong lúc chờ nhập mã, ràng buộc duy nhất của MySQL chặn việc tạo tài khoản trùng. Khi đó `POST /api/auth/otp/verify` trả 409 và đóng yêu cầu đã xác thực. Frontend đưa người dùng về đăng ký. Có thể gửi thông tin đã sửa ngay nếu còn lượt đăng ký.
+
+### Đổi mật khẩu trong hồ sơ
+
+Frontend kiểm tra hai lần nhập mật khẩu mới trùng nhau rồi gọi `POST /api/auth/change-password` qua `apiClient` với Bearer Access Token và JSON gồm `currentPassword`, `newPassword`. Mật khẩu hiện tại áp dụng quy tắc đăng nhập. Mật khẩu mới phải khác mật khẩu hiện tại và đáp ứng quy tắc đăng ký.
+
+- Thành công trả HTTP 200 với `{"message":"Đổi mật khẩu thành công."}`. Backend giữ phiên xác định bởi Access Token, thu hồi các phiên khác của cùng tài khoản và hủy OTP cùng token khôi phục chưa dùng trong cùng giao dịch. Hệ thống gửi email thông báo sau khi lưu.
+- Sai mật khẩu hiện tại trả HTTP 400 với mã `CURRENT_PASSWORD_INVALID`. Dùng lại mật khẩu hiện tại trả HTTP 400 với mã `PASSWORD_UNCHANGED`. Cả hai trường hợp đều giữ nguyên phiên đăng nhập.
+- Giới hạn riêng 5 yêu cầu mỗi tài khoản và 30 yêu cầu mỗi IP trong một phút. Khi vượt giới hạn, API trả HTTP 429 kèm `Retry-After`.
 
 ### Khôi phục mật khẩu
 

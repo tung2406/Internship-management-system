@@ -20,7 +20,7 @@ const { Otp } = require('../dist/features/auth/entities/otp.entity.js')
 const { OtpService } = require('../dist/features/auth/otp.service.js')
 const { MailService } = require('../dist/features/mail/mail.service.js')
 const { JwtConfig } = require('../dist/features/auth/jwt.config.js')
-const { LoginRateLimiter, OtpRateLimiter, PasswordRecoveryRateLimiter, RegistrationRateLimiter } = require('../dist/features/auth/login-rate-limiter.js')
+const { LoginRateLimiter, OtpRateLimiter, PasswordChangeRateLimiter, PasswordRecoveryRateLimiter, RegistrationRateLimiter } = require('../dist/features/auth/login-rate-limiter.js')
 const { InternshipProgramsController } = require('../dist/features/internship-programs/internship-programs.controller.js')
 const { InternshipProgramsService } = require('../dist/features/internship-programs/internship-programs.service.js')
 const { hashPassword, verifyPassword } = require('../dist/shared/password.js')
@@ -116,8 +116,9 @@ const sessionRepository = {
     return { ...session, account: currentAccount }
   },
   update: async (where, changes) => {
-    if (!where.id) {
+    if (!where.id || where.id.type === 'not') {
       for (const session of sessions.values()) {
+        if (where.id && session.id === where.id.value) continue
         if (session.accountId === where.accountId && !session.revokedAt) Object.assign(session, changes)
       }
       return
@@ -217,6 +218,7 @@ Module({
     AuthService,
     LoginRateLimiter,
     RegistrationRateLimiter,
+    PasswordChangeRateLimiter,
     { provide: InternshipProgramsService, useValue: { create: async input => input } },
     PasswordRecoveryRateLimiter,
     OtpService,
@@ -257,10 +259,12 @@ afterEach(async () => {
   await app?.close()
 })
 
-function postAuth(path, body) {
+function postAuth(path, body, accessToken) {
+  const headers = { 'Content-Type': 'application/json', Origin: origin }
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`
   return fetch(`${baseUrl}/api/auth/${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Origin: origin },
+    headers,
     body: JSON.stringify(body),
   })
 }
@@ -949,6 +953,79 @@ test('A delayed delivery failure cannot invalidate a newer OTP', async context =
   await new Promise(resolve => setImmediate(resolve))
   assert.equal((await finishOtp(response)).status, 200)
   assert.ok(reset)
+})
+
+test('Profile password change requires a session and never takes account or session IDs from the body', async () => {
+  const input = { currentPassword: password, newPassword: 'new-password-example' }
+  assert.equal((await postAuth('change-password', input)).status, 401)
+  const { accessToken } = await (await login({ email, password })).json()
+  for (const changes of [
+    { accountId: 8 }, { sessionId: randomUUID() }, { currentPassword: undefined },
+    { newPassword: 'short' }, { newPassword: 'á'.repeat(37) }, { newPassword: ' '.repeat(15) },
+  ]) {
+    const response = await postAuth('change-password', { ...input, ...changes }, accessToken)
+    assert.equal(response.status, 400)
+  }
+  assert.equal(currentAccount.passwordHash, account.passwordHash)
+  assert.equal((await request('auth/me', accessToken)).status, 200)
+})
+
+test('Wrong or reused passwords leave the session intact and repeated attempts are limited', async () => {
+  const { accessToken } = await (await login({ email, password })).json()
+  const change = (currentPassword, newPassword) =>
+    postAuth('change-password', { currentPassword, newPassword }, accessToken)
+  const same = await change(password, password)
+  assert.equal(same.status, 400)
+  assert.equal((await same.json()).code, 'PASSWORD_UNCHANGED')
+  for (let i = 0; i < 4; i++) {
+    const wrong = await change('wrong-password', 'new-password-example')
+    assert.equal(wrong.status, 400)
+    assert.equal((await wrong.json()).code, 'CURRENT_PASSWORD_INVALID')
+  }
+  const limited = await change(password, 'new-password-example')
+  assert.equal(limited.status, 429)
+  assert.ok(Number(limited.headers.get('retry-after')) > 0)
+  assert.equal(currentAccount.passwordHash, account.passwordHash)
+  assert.equal((await request('auth/me', accessToken)).status, 200)
+  assert.equal((await login({ email, password })).status, 200)
+})
+
+test('Profile change preserves the requesting session and only revokes other sessions of that account', async () => {
+  const first = await login({ email, password, rememberMe: true })
+  const { accessToken } = await first.json()
+  const other = await login({ email, password })
+  sessions.set('unrelated', { accountId: 8 })
+  const { token } = await recoveryToken(email)
+  const newPassword = 'new-password-example'
+  const response = await postAuth('change-password', { currentPassword: password, newPassword }, accessToken)
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('cache-control'), 'no-store')
+  assert.equal(response.headers.get('set-cookie'), null)
+  assert.deepEqual(await response.json(), { message: 'Đổi mật khẩu thành công.' })
+  assert.equal(emails.at(-1).template, 'change-password-success')
+  assert.ok(await verifyPassword(newPassword, currentAccount.passwordHash))
+  assert.equal((await resetPassword(token, 'another-password-example')).status, 400)
+  assert.equal((await request('auth/me', accessToken)).status, 200)
+  assert.equal((await refresh(readRefreshToken(first))).status, 200)
+  assert.equal((await request('auth/me', (await other.json()).accessToken)).status, 401)
+  assert.equal((await refresh(readRefreshToken(other))).status, 401)
+  assert.ok(!sessions.get('unrelated').revokedAt)
+})
+
+test('A profile change rolls back if the current session ends during verification', async t => {
+  const { accessToken } = await (await login({ email, password })).json()
+  const { token } = await recoveryToken(email)
+  const find = sessionRepository.findOne
+  t.mock.method(sessionRepository, 'findOne', async options => {
+    const session = await find(options)
+    if (options.lock) session.revokedAt = new Date()
+    return session
+  })
+  const input = { currentPassword: password, newPassword: 'new-password-example' }
+  assert.equal((await postAuth('change-password', input, accessToken)).status, 401)
+  assert.equal(currentAccount.passwordHash, account.passwordHash)
+  assert.equal(emails.at(-1).template, 'forgot-password')
+  assert.equal((await resetPassword(token, input.newPassword)).status, 200)
 })
 
 test('Recovery DTOs reject malformed tokens, invalid credentials and extra fields', async () => {

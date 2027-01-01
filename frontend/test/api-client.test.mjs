@@ -289,6 +289,49 @@ test('Registration and password reset reject whitespace-only passwords', async (
   }
 })
 
+test('Profile accepts legacy passwords, requires a different confirmed password and renders the change form', async () => {
+  const { changePasswordSchema } = await vite.ssrLoadModule(
+    '/src/features/profile/change-password-schema.ts'
+  )
+  const newPassword = 'new-password-example'
+  const values = { currentPassword: 'old123', newPassword, confirmPassword: newPassword }
+  assert.deepEqual(changePasswordSchema.parse(values), values)
+  for (const [changes, field] of [
+    [{ currentPassword: '' }, 'currentPassword'],
+    [{ newPassword: 'too short' }, 'newPassword'],
+    [{ currentPassword: newPassword }, 'newPassword'],
+    [{ confirmPassword: 'other-password' }, 'confirmPassword'],
+  ]) {
+    const result = changePasswordSchema.safeParse({ ...values, ...changes })
+    assert.ok(result.error?.issues.some(issue => issue.path[0] === field))
+  }
+
+  const { ChangePasswordSection } = await vite.ssrLoadModule(
+    '/src/features/profile/components/change-password-section.tsx'
+  )
+  const html = renderToStaticMarkup(
+    createElement(QueryClientProvider, { client: new QueryClient() }, createElement(ChangePasswordSection))
+  )
+  assert.equal(html.match(/type="password"/g)?.length, 3)
+  assert.match(html, /autoComplete="current-password"/i)
+  assert.equal(html.match(/autoComplete="new-password"/gi)?.length, 2)
+  assert.doesNotMatch(html, /Đăng xuất và đặt lại mật khẩu|forgot-password/)
+})
+
+test('Profile sends the two passwords with the access token and keeps the session on a wrong password', async () => {
+  auth().setAccessToken(renewed)
+  const body = { currentPassword: 'old123', newPassword: 'new-password-example' }
+  respond = config => {
+    assert.equal(config.url, '/auth/change-password')
+    assert.equal(config.method, 'post')
+    assert.equal(config.headers.Authorization, 'Bearer ' + renewed)
+    assert.deepEqual(JSON.parse(config.data), body)
+    return reject(config, 400)
+  }
+  await assert.rejects(api.changePasswordApi(body), { status: 400 })
+  assert.equal(auth().accessToken, renewed)
+})
+
 test('New passwords use the same character and byte limits, including Unicode', async () => {
   const { authFields, todayInVietnam } = await vite.ssrLoadModule(
     '/src/features/auth/validation.ts'

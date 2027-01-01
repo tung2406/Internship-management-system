@@ -51,9 +51,12 @@ class CredentialRateLimiter {
   }
 }
 
-// Separate providers keep registration attempts independent of login.
+// Give each operation its own attempt budget.
 @Injectable()
 export class RegistrationRateLimiter extends CredentialRateLimiter {}
+
+@Injectable()
+export class PasswordChangeRateLimiter extends CredentialRateLimiter {}
 
 @Injectable()
 export class OtpRateLimiter {
